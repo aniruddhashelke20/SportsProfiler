@@ -167,3 +167,15 @@ export const sessionReportSchema = z.object({
 });
 export type SessionReportInput = z.infer<typeof sessionReportSchema>;
 
+// ── Announcements (M4) ───────────────────────────────────────────────────────
+export const announcementSchema = z.object({
+  academyId: z.string().uuid(),
+  // "" (or absent) = whole-academy announcement; otherwise a batch id.
+  batchId: z.string().uuid().optional().or(z.literal("")),
+  title: z.string().trim().min(1, "Add a title.").max(120, "Keep the title under 120 characters."),
+  body: z.string().trim().max(2000, "Keep the message under 2000 characters.").optional().or(z.literal("")),
+});
+export type AnnouncementInput = z.infer<typeof announcementSchema>;
+
+export const deleteAnnouncementSchema = z.object({ announcementId: z.string().uuid() });
+

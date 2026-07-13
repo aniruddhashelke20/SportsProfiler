@@ -212,3 +212,15 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     MSG91 transport stays deferred. Verified: owner reads all academy rows, a
     parent reads only their own, coach and cross-academy owner read/insert denied,
     and an `academy_id`-null insert is rejected by the owner policy.
+
+32. **Announcements ship as plain RLS-gated writes over the existing 0009 table.**
+    The table + read/write policies existed since M1 (schema-first, #1) with no app
+    surface; M4 adds the action + UI. Staff (owner or coach) post academy-wide
+    (`batch_id` null) or batch-scoped announcements; owner-only edit/delete — the
+    same staff-write / owner-manage shape as milestones (#28). Reads follow the
+    0013 policy: staff see all academy posts, any member sees academy-wide ones,
+    guardians see their own batch's. Migration 0023 tightens the insert policy with
+    `private.batch_in_academy` so a staff member can't attach their post to another
+    academy's batch (the cross-tenant class the enrollment guard #16 closed).
+    Verified by tests: read scoping per role/batch, staff insert, cross-tenant
+    batch insert denied, owner-only delete (a coach's delete affects zero rows).

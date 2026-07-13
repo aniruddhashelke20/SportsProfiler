@@ -60,6 +60,7 @@ export const en = {
     reports: "Reports",
     home: "Home",
     staff: "Staff",
+    announcements: "Announcements",
   },
   invite: {
     inviteCoach: "Invite a coach",
@@ -161,6 +162,20 @@ export const en = {
     selectStudent: "Select a student",
     coaching: "Coaching",
     noSessionReports: "No session reports yet.",
+  },
+  announcements: {
+    title: "Announcements",
+    post: "Post an announcement",
+    titleLabel: "Title",
+    titlePlaceholder: "e.g. No sessions this Friday",
+    messageLabel: "Message",
+    messagePlaceholder: "Optional details…",
+    audienceLabel: "Audience",
+    wholeAcademy: "Whole academy",
+    postButton: "Post",
+    posting: "Posting…",
+    none: "No announcements yet.",
+    remove: "Remove",
   },
   milestones: {
     title: "Achievements",

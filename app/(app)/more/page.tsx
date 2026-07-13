@@ -1,10 +1,14 @@
 import Link from "next/link";
-import { Users, ChevronRight } from "lucide-react";
+import { Users, Megaphone, ChevronRight } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { en } from "@/lib/i18n/en";
 
 export const dynamic = "force-dynamic";
 
-const links = [{ href: "/settings/staff", label: "Staff & coaches", icon: Users }];
+const links = [
+  { href: "/announcements", label: en.nav.announcements, icon: Megaphone },
+  { href: "/settings/staff", label: "Staff & coaches", icon: Users },
+];
 
 export default function MorePage() {
   return (
