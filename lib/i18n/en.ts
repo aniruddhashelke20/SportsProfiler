@@ -100,6 +100,8 @@ export const en = {
     startMonth: "Start month",
     generate: "Generate invoices",
     generateDesc: "Create a due invoice for every active student on a fee plan.",
+    markOverdue: "Mark overdue",
+    markOverdueDesc: "Flag every unpaid invoice past its due date as overdue.",
     billMonth: "Bill month",
     dueDate: "Due date",
     recordPayment: "Record payment",

@@ -9,6 +9,7 @@ let api: ReturnType<typeof makeApi>;
 let s: Scenario;
 let planA: string;
 let invoiceA1: string;
+let ovDueId: string; // academy-A, due, past due_date → should sweep to overdue
 
 beforeAll(async () => {
   db = await startTestDb();
@@ -36,6 +37,20 @@ beforeAll(async () => {
     [s.academyA, s.studentA1],
   );
   invoiceA1 = ir[0].id;
+
+  // Fixtures for the overdue sweep. Only ovDue (due + past due_date) should flip;
+  // the future-due, already-paid, cancelled, and cross-academy rows must not.
+  const { rows: ov } = await client.query<{ id: string }>(
+    `insert into invoices (academy_id, student_id, period_label, amount_paise, due_date, status) values
+       ($1, $2, 'Overdue Past',      200000, '2020-01-01', 'due'),
+       ($1, $3, 'Overdue Future',    200000, '2999-01-01', 'due'),
+       ($1, $2, 'Overdue Paid',      200000, '2020-01-01', 'paid'),
+       ($1, $3, 'Overdue Cancelled', 200000, '2020-01-01', 'cancelled'),
+       ($4, $5, 'Overdue B',         200000, '2020-01-01', 'due')
+     returning id`,
+    [s.academyA, s.studentA1, s.studentA2, s.academyB, s.studentB1],
+  );
+  ovDueId = ov[0].id;
 });
 
 afterAll(async () => {
@@ -86,6 +101,65 @@ describe("generate_invoices RPC", () => {
       [s.academyA, "Sep 2026", "2026-09-01", "2026-09-10"],
     );
     expect(res.ok).toBe(false);
+  });
+});
+
+describe("mark_overdue_invoices RPC", () => {
+  it("flips only past-due 'due' invoices and is idempotent", async () => {
+    await api.asUser(s.ownerA, async () => {
+      const first = await client.query<{ mark_overdue_invoices: number }>(
+        "select public.mark_overdue_invoices($1) as mark_overdue_invoices",
+        [s.academyA],
+      );
+      expect(first.rows[0].mark_overdue_invoices).toBe(1);
+
+      // Replaying sweeps nothing new (already 'overdue', not 'due').
+      const again = await client.query<{ mark_overdue_invoices: number }>(
+        "select public.mark_overdue_invoices($1) as mark_overdue_invoices",
+        [s.academyA],
+      );
+      expect(again.rows[0].mark_overdue_invoices).toBe(0);
+
+      // The past-due invoice is now overdue; the future-due / paid / cancelled
+      // and the no-due-date standing invoice are untouched.
+      const { rows } = await client.query(
+        `select period_label, status from invoices
+         where (academy_id = $1 and period_label like 'Overdue%') or id = $2
+         order by period_label`,
+        [s.academyA, invoiceA1],
+      );
+      const byLabel = Object.fromEntries(rows.map((r) => [r.period_label, r.status]));
+      expect(byLabel["Overdue Past"]).toBe("overdue");
+      expect(byLabel["Overdue Future"]).toBe("due");
+      expect(byLabel["Overdue Paid"]).toBe("paid");
+      expect(byLabel["Overdue Cancelled"]).toBe("cancelled");
+      expect(byLabel["Test Period"]).toBe("due"); // invoiceA1, no due_date
+    });
+  });
+
+  it("denies a coach sweeping the academy", async () => {
+    const res = await api.tryWriteAs(
+      s.coachA,
+      "select public.mark_overdue_invoices($1)",
+      [s.academyA],
+    );
+    expect(res.ok).toBe(false);
+  });
+
+  it("denies an owner sweeping another academy (and leaves its invoice due)", async () => {
+    const res = await api.tryWriteAs(
+      s.ownerB,
+      "select public.mark_overdue_invoices($1)",
+      [s.academyA],
+    );
+    expect(res.ok).toBe(false);
+
+    const rows = await api.selectAs(
+      s.ownerA,
+      "select status from invoices where academy_id = $1 and period_label = 'Overdue Past'",
+      [s.academyA],
+    );
+    expect(rows[0].status).toBe("due");
   });
 });
 

@@ -10,6 +10,7 @@ import {
   generateInvoicesSchema,
   recordPaymentSchema,
   cancelInvoiceSchema,
+  markOverdueSchema,
 } from "@/lib/validators";
 
 export type Result = { ok: true } | { ok: false; error: string };
@@ -107,6 +108,24 @@ export async function recordPaymentAction(raw: unknown): Promise<Result> {
   revalidatePath("/fees");
   revalidatePath(`/fees/invoices/${i.invoiceId}`);
   return { ok: true };
+}
+
+/** Flip every past-due 'due' invoice to 'overdue' for the academy. Idempotent —
+ *  a second run sweeps nothing new. Owner-gated by the RPC. */
+export async function markOverdueInvoicesAction(
+  raw: unknown,
+): Promise<{ ok: true; updated: number } | { ok: false; error: string }> {
+  const parsed = markOverdueSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc("mark_overdue_invoices", {
+    _academy: parsed.data.academyId,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/fees");
+  return { ok: true, updated: (data as number) ?? 0 };
 }
 
 export async function cancelInvoiceAction(raw: unknown): Promise<Result> {

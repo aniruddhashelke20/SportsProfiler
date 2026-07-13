@@ -126,6 +126,8 @@ export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>;
 
 export const cancelInvoiceSchema = z.object({ invoiceId: z.string().uuid() });
 
+export const markOverdueSchema = z.object({ academyId: z.string().uuid() });
+
 // ── Reports (M4) ─────────────────────────────────────────────────────────────
 
 export const generateReportsSchema = z.object({

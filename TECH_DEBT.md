@@ -90,8 +90,12 @@ Corners cut or deferred, with the milestone that should address them.
   webhook need live keys and a public callback URL, un-exercisable here. The
   schema + `sync_invoice_paid` trigger are webhook-shaped; the online path is a
   thin adapter over the same money model (DECISIONS.md #21). Cash/UPI is done.
-- **`overdue` is computed at render, not stored.** No cron flips `due → overdue`
-  in M3; the sweep lands with the reporting engine. → M4.
+- ~~**`overdue` is computed at render, not stored.**~~ — **Done (M4).** Added
+  `mark_overdue_invoices` (owner-gated, idempotent, SECURITY INVOKER — same shape
+  as `generate_invoices`) which flips past-due `due` invoices to `overdue`; the
+  owner triggers it from the Fees screen. A scheduled daily caller is the only
+  remaining piece. Render-time upgrade stays as a fallback for not-yet-swept
+  rows. See DECISIONS.md #29.
 - **Payment notifications are best-effort console SMS** via the `Notifier`
   interface (`recordPaymentAction` → `notify.sms`). No `notification_log` write
   yet — the table still lacks `academy_id` (see Data model gaps). Wire the real

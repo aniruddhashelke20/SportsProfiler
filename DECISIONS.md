@@ -176,3 +176,15 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     `/home` — unlike monthly reports there's no publish gate, since a badge is an
     unconditional positive. A coach's DELETE simply affects zero rows (the USING
     clause filters it) rather than erroring — verified by tests.
+
+29. **`overdue` is now a persisted status, swept on demand.** Migration 0020 adds
+    `public.mark_overdue_invoices(_academy)` — SECURITY INVOKER, owner-gated, and
+    idempotent, exactly like `generate_invoices` (#19): it flips every `due`
+    invoice with a past `due_date` to `overdue` and returns the count; a second
+    run sweeps nothing. This supersedes #20's "display state, not stored" for M4:
+    a real status lets the Fees list filter and the Outstanding tile (now counting
+    `due` + `overdue`) stay correct after a sweep. The owner triggers it from the
+    Fees screen; a daily cron is the only piece left. The render-time `due →
+    overdue` upgrade stays as a fallback for invoices that pass their due date
+    between sweeps. Verified: only past-due `due` rows flip (future-due, paid,
+    cancelled, and no-due-date rows untouched); coach and cross-academy owner denied.

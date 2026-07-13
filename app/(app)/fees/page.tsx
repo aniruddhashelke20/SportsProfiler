@@ -4,6 +4,7 @@ import { getUserContext } from "@/lib/auth/context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { GenerateInvoicesForm } from "@/components/forms/generate-invoices-form";
+import { MarkOverdueForm } from "@/components/forms/mark-overdue-form";
 import { InvoiceStatusBadge, type InvoiceStatus } from "@/components/invoice-status-badge";
 import { formatPaise, formatDateIST } from "@/lib/format";
 import { en } from "@/lib/i18n/en";
@@ -50,7 +51,7 @@ export default async function FeesPage({
   const invoices = data ?? [];
 
   const outstanding = invoices
-    .filter((i) => i.status === "due")
+    .filter((i) => i.status === "due" || i.status === "overdue")
     .reduce((sum, i) => sum + i.amount_paise, 0);
   const collected = invoices
     .filter((i) => i.status === "paid")
@@ -99,8 +100,12 @@ export default async function FeesPage({
               <CardTitle className="text-base">{en.fees.generate}</CardTitle>
               <p className="text-sm text-muted-foreground">{en.fees.generateDesc}</p>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
               <GenerateInvoicesForm academyId={ctx!.activeAcademyId!} />
+              <div className="border-t pt-4">
+                <p className="mb-2 text-sm text-muted-foreground">{en.fees.markOverdueDesc}</p>
+                <MarkOverdueForm academyId={ctx!.activeAcademyId!} />
+              </div>
             </CardContent>
           </Card>
         </>
