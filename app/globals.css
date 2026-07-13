@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 155 30% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 155 30% 12%;
+
+    /* Cricket-pitch green as the brand primary */
+    --primary: 152 55% 30%;
+    --primary-foreground: 150 40% 98%;
+
+    --secondary: 150 20% 95%;
+    --secondary-foreground: 155 30% 18%;
+
+    --muted: 150 16% 94%;
+    --muted-foreground: 155 12% 40%;
+
+    --accent: 38 92% 50%;
+    --accent-foreground: 40 40% 12%;
+
+    --destructive: 0 72% 46%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 150 14% 88%;
+    --input: 150 14% 88%;
+    --ring: 152 55% 30%;
+
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 155 28% 8%;
+    --foreground: 150 20% 96%;
+    --card: 155 26% 11%;
+    --card-foreground: 150 20% 96%;
+    --primary: 152 48% 46%;
+    --primary-foreground: 155 30% 8%;
+    --secondary: 155 18% 18%;
+    --secondary-foreground: 150 20% 96%;
+    --muted: 155 16% 18%;
+    --muted-foreground: 150 10% 65%;
+    --accent: 38 92% 55%;
+    --accent-foreground: 40 40% 10%;
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 155 14% 22%;
+    --input: 155 14% 22%;
+    --ring: 152 48% 46%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    -webkit-tap-highlight-color: transparent;
+  }
+}

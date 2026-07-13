@@ -1,0 +1,106 @@
+# TECH_DEBT.md
+
+Corners cut or deferred, with the milestone that should address them.
+
+## Environment / infra
+- **No Docker or Supabase CLI in the current dev machine.** The app builds and
+  the RLS matrix is proven against a throwaway Postgres cluster, but the live
+  auth flow (phone OTP / email) and the seed script have **not been run
+  end-to-end here** — they require `pnpm db:start` (Docker) or a hosted Supabase
+  project. Verified so far: migrations apply cleanly, RLS policies behave, app
+  compiles + type-checks + `next build` succeeds.
+- **Phone OTP needs a real SMS provider** (MSG91) in production. Local dev uses
+  `config.toml [auth.sms.test_otp]` fixed codes for the demo numbers. → M3.
+
+## Security hardening
+- **Invite acceptance is token-possession only.** `accept_invite` trusts the
+  unguessable token delivered to the invitee's phone; it does not verify the
+  accepting user's phone matches `invites.phone`. Bind on phone once live SMS is
+  in. → M3.
+- **`monthly_reports` update policy is academy-wide staff**, not batch-scoped
+  for coaches (matrix says coaches update reports for *their* batches only). In
+  M4 slice 1 this is moot — **compile + edit + publish are owner-only** in the
+  UI (coaches get a read-only view), so no coach writes reports yet. Tighten the
+  RLS predicate to batch scope when coaches gain report-authoring. → M4.
+
+## Data model gaps
+- **`notification_log` has no `academy_id`**, so the "owner reads academy
+  notifications" row of the matrix isn't expressible yet; policy is own-rows
+  only. Add `academy_id` (or read via `user_id` join) in M3.
+- ~~**`payments` has no authenticated write policy**~~ — **Done (M3).** Added
+  `payments_insert_owner` (owner INSERT, guarded by `is_owner_of_invoice`); the
+  manual cash/UPI flow uses it and the `sync_invoice_paid` trigger derives
+  `invoices.status`. See DECISIONS.md #17–18.
+
+## Product surface deferred
+- **PWA / offline attendance** (installable, IndexedDB queue) — not started. → M2/M5.
+- **Student photo upload** — `student-photos` Storage bucket is declared in
+  `config.toml`; upload UI + signed URLs are M2.
+- **Playwright E2E** and **auth-flow integration tests** need the Supabase stack;
+  only the RLS/DB layer is tested now. → M5 (E2E), M2+ (flow tests).
+- **Academy switcher** cycles to the next academy on tap (no picker UI) — fine
+  for the common single-academy case; a proper picker is a later polish item.
+
+## Milestone 2
+- **Offline attendance is browser-only and not automatically tested.** The
+  IndexedDB queue + `online`-event sync can't run in the Node/jsdom-less test
+  harness. The *server* idempotency it relies on IS tested
+  (`tests/attendance.test.ts`). Needs a Playwright test with network throttling
+  (offline → mark → online → assert synced). → M5.
+- **Storage RLS + photo upload unverified end-to-end** here (no Supabase stack).
+  Policies are written and guarded; exercise once the stack is up.
+- **Parent attendance calendar shows the current month only** (no month
+  navigation) and computes % over all marked sessions, not a date range. Add
+  month paging + range filter when the reporting engine lands. → M4.
+- **PWA install/manifest + service worker** still not added (needed for true
+  installable offline). The attendance queue works in a normal tab; a service
+  worker would let it survive full app close. → M5.
+- **No optimistic conflict handling** if two coaches mark the same batch/day
+  offline simultaneously — last sync wins (acceptable; single-coach-per-batch is
+  the norm). Revisit if multi-coach batches become common.
+
+## Milestone 4
+- **Skill set is hard-coded** (`lib/reports/skills.ts`), not per-academy. The
+  `session_report_templates` table + its RLS exist but there's no owner UI to
+  define custom fields, and `session_reports.template_id` is left null. Build
+  template CRUD and read the field list from the active template when academies
+  need custom skills. → M4.
+- **Session-report capture isn't offline-tolerant.** Unlike attendance, the
+  coach session-report logger writes straight through (no IndexedDB queue). Add
+  it to the offline queue if coaches report rink-side without signal. → M5.
+- **`monthly_reports` compile/edit/publish is owner-only.** Coaches log *session*
+  reports and see monthly reports read-only, but can't edit/publish the monthly
+  compilation. If coaches gain monthly-report authoring, batch-scope the
+  `monthly_reports` write policy (see Security hardening above). → M4.
+- **No month navigation on the reports list.** The page shows every compiled
+  month newest-first; there's no per-month filter or pagination. Fine at MVP
+  volume; add a month filter when volume grows. → M4.
+- **Session-report prefill is same-day only.** The logger prefills an existing
+  report only when the date is today (the common case); editing a past day's
+  report starts blank and overwrites on save. Add an on-demand fetch when
+  back-dated editing becomes common. → M4.
+- ~~**Milestones log (`milestones_log`) has no UI.**~~ — **Done.** Staff award
+  badges on the student profile; parents see them on `/home`; owner can remove.
+  Verified by `tests/milestones.test.ts` (staff insert, parent read own child,
+  owner-only delete). `monthly_reports.milestone_ids` is still unused — a later
+  slice can attach the month's badges to the compiled report. → M4.
+
+## Milestone 3
+- **Razorpay online payments not built.** Payment-link creation + the signed
+  webhook need live keys and a public callback URL, un-exercisable here. The
+  schema + `sync_invoice_paid` trigger are webhook-shaped; the online path is a
+  thin adapter over the same money model (DECISIONS.md #21). Cash/UPI is done.
+- **`overdue` is computed at render, not stored.** No cron flips `due → overdue`
+  in M3; the sweep lands with the reporting engine. → M4.
+- **Payment notifications are best-effort console SMS** via the `Notifier`
+  interface (`recordPaymentAction` → `notify.sms`). No `notification_log` write
+  yet — the table still lacks `academy_id` (see Data model gaps). Wire the real
+  MSG91 adapter + logging in the comms pass. → M3 comms / M4.
+- **Invoice generation bills the whole active roster for a period**; there's no
+  per-batch or per-student selection, and no proration for mid-month joiners.
+  Fine for the monthly-fee norm; revisit when plans get more complex.
+- **Server-bundle scope hoisting is disabled** (`next.config.mjs` webpack
+  override) to dodge a `date-fns-tz@3` → `date-fns@3` barrel re-export bug that
+  breaks `next build` ("Cannot get final name for export 'getDefaultOptions'").
+  Client bundles keep concatenation, so the cost is minor. Remove the override
+  when date-fns-tz ships a fix (or on a date-fns v4 upgrade).

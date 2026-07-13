@@ -1,0 +1,178 @@
+# DECISIONS.md
+
+Architectural decisions for CreaseOS, newest first within each milestone.
+
+## Milestone 1 — Foundation
+
+1. **Full schema created up front; UI built milestone-by-milestone.**
+   Priority #1 is a correct multi-tenant data model, and the RLS policy matrix
+   spans tables whose UI comes later (attendance, reports, fees). So all 25
+   tables + their RLS policies exist now; only M1 screens are built. Post-MVP
+   tables (`assessments`, `assessment_results`) are schema-only.
+
+2. **Added an `invites` table** (not in the original schema list). Required by
+   the M1 invite flows. Carries an unguessable token, target role, and (for
+   guardian invites) the `student_id` + `guardian_id` to auto-link on accept.
+
+3. **Tenancy bootstrapping via `SECURITY DEFINER` RPCs**
+   (`create_academy_with_owner`, `invite_coach`, `add_student_with_guardian`,
+   `accept_invite`, `get_invite`). Creating an academy plus the caller's owner
+   role — before any role exists — can't be expressed as a plain RLS insert.
+   Each RPC validates `auth.uid()` and runs its own authorization.
+
+4. **RLS helpers live in a `private` schema, `SECURITY DEFINER` + `STABLE`.**
+   Policies call helpers (`is_owner`, `is_staff`, `is_coach_of_batch`,
+   `is_guardian_of_student`, derivation helpers keyed by batch/student/session/
+   invoice, …) instead of sub-querying the protected table. This is what
+   prevents policy recursion and lets a policy read scope tables (`user_roles`,
+   `batch_coaches`, `guardian_students`) that are themselves RLS-protected. The
+   `private` schema is not exposed via PostgREST (`config.toml api.schemas`).
+
+5. **Coaches add students through the `add_student_with_guardian` RPC, not a
+   table-level INSERT grant.** The strict policy matrix makes `students`
+   read-only for coaches; the product flow needs "owner/coach adds student". We
+   reconcile by keeping the table grant owner-only and letting staff (owner +
+   coach) create students through the vetted RPC.
+
+6. **Money = integer paise, all timestamps `timestamptz`.** Enforced at the
+   column level on every table now, even where UI is later. `Asia/Kolkata` is
+   applied only at the display layer (`lib/format.ts`).
+
+7. **Roles resolved from `user_roles`, never JWT claims** (per spec). A user may
+   hold roles in multiple academies; the active academy is a cookie, and the
+   highest-ranked role (owner > coach > parent) in that academy drives the shell.
+
+8. **Auth = phone OTP + email magic link via Supabase**, using `@supabase/ssr`
+   (cookie-based sessions, middleware refresh). Phone numbers stored/sent E.164
+   (`+91…`).
+
+9. **Notifications behind a `Notifier` interface** (`lib/notify.ts`). M1 ships a
+   console adapter; M3 adds MSG91 / WhatsApp behind the same interface.
+
+10. **Self-contained Postgres test harness** (`supabase/test/`). Spins up a
+    throwaway cluster via `initdb`/`pg_ctl`, applies an `auth` shim + every
+    migration, and runs the RLS matrix as `role authenticated` with simulated
+    `auth.uid()`. No Docker or Supabase CLI needed to prove tenancy.
+
+11. **i18n dictionary from day one** (`lib/i18n/`). Ship English; `hi` falls
+    back to `en` until the Hindi dictionary lands. All copy is sentence case.
+
+## Milestone 2 — Students, batches, attendance
+
+12. **Attendance saves go through an idempotent `upsert_attendance` RPC**
+    (`SECURITY INVOKER`, so RLS still enforces coach/owner scope). Upserting on
+    the natural keys (`batch_id, session_date` and `session_id, student_id`)
+    makes a Save safe to replay — essential for the offline queue. Verified by
+    tests (replay leaves one record, last write wins; unassigned coach denied).
+
+13. **Offline-tolerant attendance via IndexedDB** (`lib/offline/queue.ts`). A
+    Save while offline is written to IndexedDB and replayed on the `online`
+    event (and on mount). The UI shows Offline / Syncing / Synced status. The
+    idempotent RPC guarantees no double-marking on reconnect. *(Browser-only;
+    not covered by the Node test harness — see TECH_DEBT.)*
+
+14. **Attendance UX**: full roster defaults to Present; each row is one big tap
+    target cycling Present → Absent → Late; a single sticky Save. Optimised for
+    ~25 students in seconds on a phone.
+
+15. **Student photos in a private Storage bucket** at path
+    `{academy_id}/{student_id}/<file>`, with Storage RLS (staff write, parent
+    read own child). The storage migration is guarded (`to_regclass`) so it is a
+    no-op on the bare-Postgres test harness and applies on real Supabase. Photos
+    are served via short-lived signed URLs.
+
+16. **Enrollment tenant guard (migration 0016).** Tightened `enrollments`
+    write policy to require ownership of BOTH the student and the batch, so a
+    student can never be enrolled into another academy's batch even with a known
+    batch id. Verified by cross-tenant tests.
+
+## Milestone 3 — Fees & payments
+
+17. **`invoices.status` is derived from `payments`, never set by hand on the
+    money path.** An `AFTER INSERT` trigger (`private.sync_invoice_paid`,
+    migration 0017) flips an invoice to `paid` the instant its payments cover
+    `amount_paise`. Manual cash/UPI (owner) and online Razorpay (service-role
+    webhook) both insert a `payments` row and reuse the same trigger — one
+    source of truth for "is this paid". Cancelled invoices are never resurrected.
+
+18. **Manual payments via an owner INSERT policy on `payments`**
+    (`payments_insert_owner`, guarded by `private.is_owner_of_invoice`), not an
+    RPC. The insert is a plain, RLS-gated write; the paid-status logic lives in
+    the trigger, so cash and webhook paths converge. Closes the M3 item in
+    TECH_DEBT. Verified: owner can insert; coach/parent/cross-tenant owner denied.
+
+19. **Idempotent invoice generation** (`public.generate_invoices`, SECURITY
+    INVOKER). A `unique (student_id, period_label)` constraint plus
+    `on conflict do nothing` makes "Generate invoices" for a month safe to press
+    twice — it only bills students not yet billed for that period. Each student
+    is billed from their **most recent** fee assignment effective on/before the
+    billed month (lateral `order by start_month desc limit 1`), amount =
+    `plan.amount − discount` (floored at 0). SECURITY INVOKER keeps the owner's
+    RLS in force over every table it reads and the invoices it writes.
+
+20. **`overdue` is a display state, not stored.** A `due` invoice past its
+    `due_date` renders as overdue in the UI; no cron flips the column in M3.
+    A scheduled `due → overdue` sweep lands with the reporting engine (M4).
+
+21. **Razorpay online payments deferred within M3.** Payment-link creation +
+    the signed webhook need live keys and a public callback URL that this
+    environment can't exercise end-to-end. The schema
+    (`invoices.razorpay_payment_link_id`, `payments.razorpay_payment_id unique`)
+    and the paid-status trigger are already webhook-shaped, so the online path is
+    a thin adapter over the same money model. Cash/UPI is fully built + tested.
+
+## Milestone 4 — Reporting engine
+
+22. **Monthly reports are auto-compiled from attendance, then published by
+    hand.** `public.generate_monthly_reports(_academy, _month)` (SECURITY
+    INVOKER, owner-gated — same shape as `generate_invoices`) files a `draft`
+    `monthly_reports` row per active student, with attendance stats baked into
+    `stats` jsonb. It's idempotent: the existing `unique (student_id, month)` key
+    + `on conflict do nothing` means a second "Compile" for a month only adds
+    students not yet compiled and **never clobbers** an owner's edits or a
+    published report. The owner reviews, adds a note + next focus, and publishes.
+
+23. **Stats today = attendance only.** `stats` carries `sessions`, the
+    present/absent/late/excused breakdown, `attendance_pct` ((present+late)÷
+    sessions — "attended" matches the parent calendar), and `prev_attendance_pct`
+    / `delta_pct` vs the previous month (null when there's no prior data). The
+    schema reserves room for per-skill averages / avg effort; those fill in once
+    the coach session-report UI (`session_reports`) lands — see TECH_DEBT.
+
+24. **Publishing is the parent-visibility gate.** The `monthly_reports` RLS
+    already scopes parents to `status = 'published'`; the owner's Publish /
+    Unpublish toggle simply flips `status` + `published_at`. Drafts stay
+    staff-only. Parents get a read-only stats + note view of their child(ren).
+
+25. **Session reports are idempotent per (batch, student, day).** Migration 0019
+    adds `unique (batch_id, student_id, session_date)` on `session_reports`, so a
+    coach saving a student's session report is an `on conflict do update` upsert
+    (re-save overwrites, never duplicates) — the same natural-key discipline as
+    attendance. The write goes through the plain table (RLS already gates it to a
+    coach of the batch writing their own row, or the batch owner); the action
+    stamps `coach_user_id = auth.uid()` so the coach RLS predicate holds.
+
+26. **A fixed skill set for now; templates are the later customization path.**
+    `lib/reports/skills.ts` defines five 1–5 skills (batting, bowling, fielding,
+    fitness, attitude) stored in `session_reports.data` by key. The action
+    filters to these known keys before writing jsonb. The
+    `session_report_templates` table stays reserved so a later slice can let
+    owners define per-academy fields; shipping a sensible default set first
+    avoids blocking the coach capture flow on a template-CRUD UI.
+
+27. **Monthly compile folds session-report skill averages into `stats.skills`.**
+    `generate_monthly_reports` now averages each numeric key in the month's
+    `session_reports.data` per student (`jsonb_each` + `jsonb_object_agg`,
+    rounded to 1 decimal) and adds `sessions_rated`. Attendance stats are
+    unchanged. Because parents read the same `stats`, publishing a monthly report
+    surfaces the skill bars to parents automatically. Coaches see all academy
+    monthly reports read-only; parents see per-skill bars only on published ones.
+
+28. **Achievement badges (`milestones_log`) are plain RLS-gated writes, no RPC.**
+    Any academy staff (owner or coach) awards a badge (`milestones_insert` =
+    `is_staff`); only the owner can remove one (`milestones_delete` = `is_owner`).
+    The action stamps `awarded_by = auth.uid()` and `academy_id` from the active
+    academy. Badges are awarded on the student profile and read by parents on
+    `/home` — unlike monthly reports there's no publish gate, since a badge is an
+    unconditional positive. A coach's DELETE simply affects zero rows (the USING
+    clause filters it) rather than erroring — verified by tests.

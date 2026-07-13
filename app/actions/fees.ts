@@ -1,0 +1,151 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { notify } from "@/lib/notify";
+import { formatPaise } from "@/lib/format";
+import {
+  feePlanSchema,
+  assignFeeSchema,
+  generateInvoicesSchema,
+  recordPaymentSchema,
+  cancelInvoiceSchema,
+} from "@/lib/validators";
+
+export type Result = { ok: true } | { ok: false; error: string };
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-07" → { month: "2026-07-01", label: "Jul 2026" }. */
+function periodParts(periodMonth: string) {
+  const [y, m] = periodMonth.split("-").map(Number);
+  return { month: `${periodMonth}-01`, label: `${MONTHS[m - 1]} ${y}` };
+}
+
+export async function saveFeePlanAction(raw: unknown): Promise<Result> {
+  const parsed = feePlanSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const i = parsed.data;
+
+  const supabase = createClient();
+  const row = {
+    academy_id: i.academyId,
+    name: i.name,
+    amount_paise: i.amountPaise,
+    period: i.period,
+    admission_fee_paise: i.admissionFeePaise,
+  };
+  const { error } = i.id
+    ? await supabase.from("fee_plans").update(row).eq("id", i.id)
+    : await supabase.from("fee_plans").insert(row);
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/fees/plans");
+  return { ok: true };
+}
+
+export async function assignFeePlanAction(raw: unknown): Promise<Result> {
+  const parsed = assignFeeSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const i = parsed.data;
+
+  const supabase = createClient();
+  const { error } = await supabase.from("student_fee_assignments").insert({
+    student_id: i.studentId,
+    fee_plan_id: i.feePlanId,
+    discount_paise: i.discountPaise,
+    start_month: `${i.startMonth}-01`,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/fees/plans");
+  revalidatePath(`/students/${i.studentId}`);
+  return { ok: true };
+}
+
+/** Bill every active, fee-assigned student for a period. Idempotent — a second
+ *  run for the same period adds only students who weren't billed yet. */
+export async function generateInvoicesAction(
+  raw: unknown,
+): Promise<{ ok: true; created: number } | { ok: false; error: string }> {
+  const parsed = generateInvoicesSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const i = parsed.data;
+  const { month, label } = periodParts(i.periodMonth);
+  const dueDate = i.dueDate || null;
+
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc("generate_invoices", {
+    _academy: i.academyId,
+    _period_label: label,
+    _period_month: month,
+    _due_date: dueDate,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/fees");
+  return { ok: true, created: (data as number) ?? 0 };
+}
+
+export async function recordPaymentAction(raw: unknown): Promise<Result> {
+  const parsed = recordPaymentSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const i = parsed.data;
+
+  const supabase = createClient();
+  const { error } = await supabase.from("payments").insert({
+    invoice_id: i.invoiceId,
+    amount_paise: i.amountPaise,
+    method: i.method,
+    paid_at: new Date().toISOString(),
+  });
+  // The payments_sync_invoice trigger flips the invoice to 'paid' when covered.
+  if (error) return { ok: false, error: error.message };
+
+  await notifyPaymentReceived(i.invoiceId, i.amountPaise).catch(() => {});
+
+  revalidatePath("/fees");
+  revalidatePath(`/fees/invoices/${i.invoiceId}`);
+  return { ok: true };
+}
+
+export async function cancelInvoiceAction(raw: unknown): Promise<Result> {
+  const parsed = cancelInvoiceSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("invoices")
+    .update({ status: "cancelled" })
+    .eq("id", parsed.data.invoiceId)
+    .neq("status", "paid");
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/fees");
+  revalidatePath(`/fees/invoices/${parsed.data.invoiceId}`);
+  return { ok: true };
+}
+
+/** Best-effort SMS receipt to the student's guardians. Never blocks the write. */
+async function notifyPaymentReceived(invoiceId: string, amountPaise: number) {
+  const supabase = createClient();
+  const { data } = await supabase
+    .from("invoices")
+    .select("period_label, students(full_name, guardian_students(guardians(phone)))")
+    .eq("id", invoiceId)
+    .single<{
+      period_label: string;
+      students: {
+        full_name: string;
+        guardian_students: { guardians: { phone: string | null } | null }[];
+      } | null;
+    }>();
+  if (!data?.students) return;
+
+  const name = data.students.full_name;
+  const msg = `Payment of ${formatPaise(amountPaise)} received for ${name} (${data.period_label}). Thank you.`;
+  for (const gs of data.students.guardian_students ?? []) {
+    const phone = gs.guardians?.phone;
+    if (phone) await notify.sms(phone, msg);
+  }
+}

@@ -1,0 +1,59 @@
+# CreaseOS — Supabase local dev config.
+# Run the stack with `pnpm db:start` (requires Docker). RLS tests do NOT need
+# this — they use the self-contained Postgres harness in supabase/test/.
+
+project_id = "creaseos"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[inbucket]
+enabled = true
+port = 54324
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/api/auth/callback"]
+jwt_expiry = 3600
+enable_signup = true
+
+# Email auth (magic link + OTP) — local dev captures mail in Inbucket.
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+# Phone auth (OTP). Local dev: no live SMS gateway; OTP is printed to the
+# `supabase` auth container logs. A real provider (MSG91) is wired in M3.
+[auth.sms]
+enable_signup = true
+enable_confirmations = false
+
+[auth.sms.test_otp]
+# Fixed OTP for the seeded demo phone numbers so local + E2E flows are stable.
+# All demo logins use OTP 123456.
+"919000000001" = "123456"
+"919000000002" = "123456"
+"919000000003" = "123456"
+"919000000010" = "123456"
+
+[storage]
+enabled = true
+file_size_limit = "5MiB"
+
+[[storage.buckets]]
+name = "student-photos"
+public = false
