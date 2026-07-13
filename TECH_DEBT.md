@@ -93,9 +93,12 @@ Corners cut or deferred, with the milestone that should address them.
 - ~~**`overdue` is computed at render, not stored.**~~ — **Done (M4).** Added
   `mark_overdue_invoices` (owner-gated, idempotent, SECURITY INVOKER — same shape
   as `generate_invoices`) which flips past-due `due` invoices to `overdue`; the
-  owner triggers it from the Fees screen. A scheduled daily caller is the only
-  remaining piece. Render-time upgrade stays as a fallback for not-yet-swept
-  rows. See DECISIONS.md #29.
+  owner triggers it from the Fees screen. Automated by a daily pg_cron job
+  (`private.sweep_all_overdue`, migration 0021) that sweeps every academy at
+  20:30 UTC. Render-time upgrade stays as a fallback for rows that cross their
+  due date between sweeps. See DECISIONS.md #29–30. *(The pg_cron schedule is
+  guarded to no-op on the bare-Postgres test harness, so the daily job itself
+  isn't exercised here — verify on real Supabase.)*
 - **Payment notifications are best-effort console SMS** via the `Notifier`
   interface (`recordPaymentAction` → `notify.sms`). No `notification_log` write
   yet — the table still lacks `academy_id` (see Data model gaps). Wire the real

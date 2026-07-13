@@ -137,6 +137,27 @@ describe("mark_overdue_invoices RPC", () => {
     });
   });
 
+  it("private.sweep_all_overdue flips past-due invoices across every academy", async () => {
+    // The cron entrypoint: SECURITY DEFINER, no owner gate, all academies at once.
+    await client.query("begin");
+    try {
+      const res = await client.query<{ n: number }>("select private.sweep_all_overdue() as n");
+      expect(res.rows[0].n).toBeGreaterThanOrEqual(2); // ≥ 'Overdue Past' (A) + 'Overdue B' (B)
+
+      const { rows } = await client.query<{ period_label: string; status: string }>(
+        `select period_label, status from invoices
+         where period_label in ('Overdue Past', 'Overdue B', 'Overdue Future')
+         order by period_label`,
+      );
+      const byLabel = Object.fromEntries(rows.map((r) => [r.period_label, r.status]));
+      expect(byLabel["Overdue Past"]).toBe("overdue"); // academy A
+      expect(byLabel["Overdue B"]).toBe("overdue"); // academy B — swept too
+      expect(byLabel["Overdue Future"]).toBe("due"); // future due_date, untouched
+    } finally {
+      await client.query("rollback");
+    }
+  });
+
   it("denies a coach sweeping the academy", async () => {
     const res = await api.tryWriteAs(
       s.coachA,

@@ -188,3 +188,16 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     overdue` upgrade stays as a fallback for invoices that pass their due date
     between sweeps. Verified: only past-due `due` rows flip (future-due, paid,
     cancelled, and no-due-date rows untouched); coach and cross-academy owner denied.
+
+30. **The overdue sweep runs daily via pg_cron.** Migration 0021 adds
+    `private.sweep_all_overdue()` — SECURITY DEFINER, *no* owner gate — the system
+    counterpart to #29's per-academy RPC: it flips past-due `due` invoices across
+    **every** academy in one pass, so a scheduled job needs no owner session. It's
+    not granted to `authenticated` (the UI keeps calling the owner-gated
+    `mark_overdue_invoices`); only the cron job / service role runs it. The
+    schedule (`overdue-sweep-daily`, 20:30 UTC ≈ 02:00 IST) is created in the same
+    migration, guarded on `pg_available_extensions` so it creates the extension +
+    job on real Supabase but no-ops on the bare-Postgres harness (same discipline
+    as the storage migration #15). Verified in tests by calling
+    `sweep_all_overdue()` directly (flips past-due rows in both academies at once);
+    the pg_cron timer itself is only exercisable on real Supabase.
