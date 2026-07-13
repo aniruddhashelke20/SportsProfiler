@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent } from "@/components/ui/card";
 import { MilestoneList, type Milestone } from "@/components/milestones/milestone-list";
+import { AnnouncementFeed, type FeedAnnouncement } from "@/components/announcements/announcement-feed";
 import { en } from "@/lib/i18n/en";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,14 @@ export default async function ParentHomePage() {
     .from("students")
     .select("id, full_name, status")
     .order("full_name");
+
+  // Announcements the parent can see (academy-wide + their children's batches).
+  const { data: announcements } = await supabase
+    .from("announcements")
+    .select("id, title, body, created_at, batches(name)")
+    .order("created_at", { ascending: false })
+    .limit(5)
+    .returns<FeedAnnouncement[]>();
 
   const { data: badges } = await supabase
     .from("milestones_log")
@@ -29,6 +38,8 @@ export default async function ParentHomePage() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Home</h1>
+
+      <AnnouncementFeed announcements={announcements ?? []} />
 
       {!children?.length ? (
         <Card>

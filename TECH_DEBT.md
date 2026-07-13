@@ -34,10 +34,10 @@ Corners cut or deferred, with the milestone that should address them.
   `invoices.status`. See DECISIONS.md #17–18.
 
 ## Product surface deferred
-- **Announcements are only discoverable via the owner's More tab.** The
-  `/announcements` page is RLS-scoped for everyone, but coaches and parents have
-  no nav entry to reach it (their bottom nav is full). Surface a read feed on the
-  parent `/home` and add a coach entry point in a later UI slice. → M4/M5.
+- ~~**Announcements are only discoverable via the owner's More tab.**~~ —
+  **Done.** Coaches now have an Announcements nav tab (full page: post + read);
+  parents see a read-only feed (latest 5) at the top of `/home`. Both are
+  RLS-scoped. A parent-facing *dedicated* page is still unnecessary at MVP.
 - **PWA / offline attendance** (installable, IndexedDB queue) — not started. → M2/M5.
 - **Student photo upload** — `student-photos` Storage bucket is declared in
   `config.toml`; upload UI + signed URLs are M2.

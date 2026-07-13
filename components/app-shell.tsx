@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, Users, CalendarDays, Wallet, MoreHorizontal,
-  ClipboardCheck, FileText, Home, type LucideIcon,
+  ClipboardCheck, FileText, Home, Megaphone, type LucideIcon,
 } from "lucide-react";
 import { en } from "@/lib/i18n";
 import { signOutAction, setActiveAcademyAction } from "@/app/actions/auth";
@@ -29,6 +29,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/my-batches", label: en.nav.myBatches, icon: CalendarDays },
     { href: "/attendance", label: en.nav.attendance, icon: ClipboardCheck },
     { href: "/reports", label: en.nav.reports, icon: FileText },
+    { href: "/announcements", label: en.nav.announcements, icon: Megaphone },
   ],
   parent: [
     { href: "/home", label: en.nav.home, icon: Home },
