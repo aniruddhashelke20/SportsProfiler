@@ -201,3 +201,14 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     as the storage migration #15). Verified in tests by calling
     `sweep_all_overdue()` directly (flips past-due rows in both academies at once);
     the pg_cron timer itself is only exercisable on real Supabase.
+
+31. **`notification_log` is academy-scoped, so owners can audit sends.** Migration
+    0022 adds `academy_id`. The select policy becomes own-rows (`user_id =
+    auth.uid()`, e.g. a parent's receipts) **or** owner-of-academy, and a new
+    owner INSERT policy (`is_owner(academy_id)`) lets a server action log a send;
+    the service-role webhook path still bypasses RLS. The payment-receipt helper
+    (`notifyPaymentReceived`) now writes one `sms` row per guardian alongside the
+    (still console-adapter) send — closing the "no log write" gap while the real
+    MSG91 transport stays deferred. Verified: owner reads all academy rows, a
+    parent reads only their own, coach and cross-academy owner read/insert denied,
+    and an `academy_id`-null insert is rejected by the owner policy.

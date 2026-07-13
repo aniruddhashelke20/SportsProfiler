@@ -145,18 +145,20 @@ export async function cancelInvoiceAction(raw: unknown): Promise<Result> {
   return { ok: true };
 }
 
-/** Best-effort SMS receipt to the student's guardians. Never blocks the write. */
+/** Best-effort SMS receipt to the student's guardians, logged to
+ *  notification_log. Never blocks the payment write. */
 async function notifyPaymentReceived(invoiceId: string, amountPaise: number) {
   const supabase = createClient();
   const { data } = await supabase
     .from("invoices")
-    .select("period_label, students(full_name, guardian_students(guardians(phone)))")
+    .select("academy_id, period_label, students(full_name, guardian_students(guardians(user_id, phone)))")
     .eq("id", invoiceId)
     .single<{
+      academy_id: string;
       period_label: string;
       students: {
         full_name: string;
-        guardian_students: { guardians: { phone: string | null } | null }[];
+        guardian_students: { guardians: { user_id: string | null; phone: string | null } | null }[];
       } | null;
     }>();
   if (!data?.students) return;
@@ -165,6 +167,15 @@ async function notifyPaymentReceived(invoiceId: string, amountPaise: number) {
   const msg = `Payment of ${formatPaise(amountPaise)} received for ${name} (${data.period_label}). Thank you.`;
   for (const gs of data.students.guardian_students ?? []) {
     const phone = gs.guardians?.phone;
-    if (phone) await notify.sms(phone, msg);
+    if (!phone) continue;
+    await notify.sms(phone, msg);
+    // Log the send for the owner's audit trail (owner INSERT policy on the log).
+    await supabase.from("notification_log").insert({
+      academy_id: data.academy_id,
+      user_id: gs.guardians?.user_id ?? null,
+      channel: "sms",
+      payload: { message: msg, phone, invoice_id: invoiceId },
+      status: "sent",
+    });
   }
 }

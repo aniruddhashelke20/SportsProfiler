@@ -24,9 +24,10 @@ Corners cut or deferred, with the milestone that should address them.
   RLS predicate to batch scope when coaches gain report-authoring. → M4.
 
 ## Data model gaps
-- **`notification_log` has no `academy_id`**, so the "owner reads academy
-  notifications" row of the matrix isn't expressible yet; policy is own-rows
-  only. Add `academy_id` (or read via `user_id` join) in M3.
+- ~~**`notification_log` has no `academy_id`**~~ — **Done (M4).** Migration 0022
+  adds `academy_id`; the select policy is now own-rows **or** owner-of-academy,
+  and an owner INSERT policy lets server actions log sends. The payment-receipt
+  path (`notifyPaymentReceived`) writes a row per SMS. See DECISIONS.md #31.
 - ~~**`payments` has no authenticated write policy**~~ — **Done (M3).** Added
   `payments_insert_owner` (owner INSERT, guarded by `is_owner_of_invoice`); the
   manual cash/UPI flow uses it and the `sync_invoice_paid` trigger derives
@@ -100,9 +101,10 @@ Corners cut or deferred, with the milestone that should address them.
   guarded to no-op on the bare-Postgres test harness, so the daily job itself
   isn't exercised here — verify on real Supabase.)*
 - **Payment notifications are best-effort console SMS** via the `Notifier`
-  interface (`recordPaymentAction` → `notify.sms`). No `notification_log` write
-  yet — the table still lacks `academy_id` (see Data model gaps). Wire the real
-  MSG91 adapter + logging in the comms pass. → M3 comms / M4.
+  interface (`recordPaymentAction` → `notify.sms`). Sends are **now logged** to
+  `notification_log` (0022), but the transport is still the console adapter — the
+  real **MSG91** adapter behind the `Notifier` interface is the remaining piece.
+  → M3 comms / M4.
 - **Invoice generation bills the whole active roster for a period**; there's no
   per-batch or per-student selection, and no proration for mid-month joiners.
   Fine for the monthly-fee norm; revisit when plans get more complex.
