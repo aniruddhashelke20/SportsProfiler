@@ -70,10 +70,12 @@ Corners cut or deferred, with the milestone that should address them.
   (one template per academy, 0024 unique key); the session logger and capture
   action resolve fields from it and fall back to the default skills when none
   exists. `session_reports.template_id` is now stamped. See DECISIONS.md #33.
-  Remaining: only the `rating_5` field type is supported (the schema reserves
-  `text`/`tags`); and renaming/removing a skill doesn't rewrite historical
+  Field types (`rating_5`/`text`/`tags`) are **now supported** — see DECISIONS.md
+  #34. Remaining: renaming/removing a field doesn't rewrite historical
   `session_reports.data` or already-compiled `monthly_reports.stats` — old keys
-  persist in past reports. Address if academies churn their fields often. → M5.
+  persist in past reports; and only `rating_5` values fold into the monthly skill
+  averages (`text`/`tags` are per-session detail, shown on the session report but
+  not aggregated). Address if academies churn their fields often. → M5.
 - **Session-report capture isn't offline-tolerant.** Unlike attendance, the
   coach session-report logger writes straight through (no IndexedDB queue). Add
   it to the offline queue if coaches report rink-side without signal. → M5.

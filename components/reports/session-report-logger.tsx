@@ -2,10 +2,11 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { X } from "lucide-react";
 import { saveSessionReportAction } from "@/app/actions/reports";
 import { sessionReportSchema } from "@/lib/validators";
 import { RATING_MIN, RATING_MAX } from "@/lib/reports/skills";
-import type { RatingField } from "@/lib/reports/templates";
+import { TAGS_MAX, type TemplateField, type FieldValue } from "@/lib/reports/templates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,20 +19,20 @@ export interface LoggerBatch {
 }
 
 export interface ExistingReport {
-  ratings: Record<string, number>;
+  values: Record<string, FieldValue>;
   note: string;
 }
 
 interface Props {
   batches: LoggerBatch[];
   today: string;
-  /** The academy's rating fields (its template, or the default set). */
-  skills: RatingField[];
+  /** The academy's report fields (its template, or the default rating set). */
+  fields: TemplateField[];
   /** Existing reports for `today`, keyed `${batchId}:${studentId}`. */
   existing: Record<string, ExistingReport>;
 }
 
-export function SessionReportLogger({ batches, today, skills, existing }: Props) {
+export function SessionReportLogger({ batches, today, fields, existing }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +41,7 @@ export function SessionReportLogger({ batches, today, skills, existing }: Props)
   const [batchId, setBatchId] = useState(batches[0]?.id ?? "");
   const [date, setDate] = useState(today);
   const [studentId, setStudentId] = useState("");
-  const [ratings, setRatings] = useState<Record<string, number>>({});
+  const [values, setValues] = useState<Record<string, FieldValue>>({});
   const [note, setNote] = useState("");
 
   const roster = useMemo(
@@ -48,10 +49,15 @@ export function SessionReportLogger({ batches, today, skills, existing }: Props)
     [batches, batchId],
   );
 
+  const setValue = (key: string, value: FieldValue) => {
+    setValues((v) => ({ ...v, [key]: value }));
+    setSaved(false);
+  };
+
   /** Prefill from an existing same-day report (only today's are loaded). */
   function loadExisting(nextBatch: string, nextStudent: string, nextDate: string) {
     const prior = nextDate === today ? existing[`${nextBatch}:${nextStudent}`] : undefined;
-    setRatings(prior?.ratings ?? {});
+    setValues(prior?.values ?? {});
     setNote(prior?.note ?? "");
     setSaved(false);
     setError(null);
@@ -65,7 +71,7 @@ export function SessionReportLogger({ batches, today, skills, existing }: Props)
   function pickBatch(id: string) {
     setBatchId(id);
     setStudentId("");
-    setRatings({});
+    setValues({});
     setNote("");
     setSaved(false);
   }
@@ -82,7 +88,7 @@ export function SessionReportLogger({ batches, today, skills, existing }: Props)
       batchId,
       studentId,
       sessionDate: date,
-      ratings,
+      values,
       note,
     });
     if (!parsed.success) return setError(parsed.error.issues[0].message);
@@ -136,27 +142,13 @@ export function SessionReportLogger({ batches, today, skills, existing }: Props)
       {studentId && (
         <>
           <div className="space-y-3 rounded-md border p-3">
-            {skills.map((skill) => (
-              <div key={skill.key} className="flex items-center justify-between gap-2">
-                <span className="text-sm">{skill.label}</span>
-                <div className="flex gap-1">
-                  {Array.from({ length: RATING_MAX - RATING_MIN + 1 }, (_, i) => RATING_MIN + i).map((n) => {
-                    const active = ratings[skill.key] === n;
-                    return (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => { setRatings((r) => ({ ...r, [skill.key]: n })); setSaved(false); }}
-                        className={`h-9 w-9 rounded-md border text-sm font-medium transition-colors ${
-                          active ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground"
-                        }`}
-                      >
-                        {n}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+            {fields.map((field) => (
+              <FieldRow
+                key={field.key}
+                field={field}
+                value={values[field.key]}
+                onChange={(v) => setValue(field.key, v)}
+              />
             ))}
           </div>
 
@@ -179,6 +171,108 @@ export function SessionReportLogger({ batches, today, skills, existing }: Props)
           </Button>
         </>
       )}
+    </div>
+  );
+}
+
+/** One capture control per field, rendered by the field's type. */
+function FieldRow({
+  field,
+  value,
+  onChange,
+}: {
+  field: TemplateField;
+  value: FieldValue | undefined;
+  onChange: (v: FieldValue) => void;
+}) {
+  if (field.type === "text") {
+    return (
+      <div className="space-y-1.5">
+        <span className="text-sm">{field.label}</span>
+        <textarea
+          value={typeof value === "string" ? value : ""}
+          onChange={(e) => onChange(e.target.value)}
+          rows={2}
+          className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-base"
+        />
+      </div>
+    );
+  }
+
+  if (field.type === "tags") {
+    return (
+      <div className="space-y-1.5">
+        <span className="text-sm">{field.label}</span>
+        <TagsInput value={Array.isArray(value) ? value : []} onChange={onChange} />
+      </div>
+    );
+  }
+
+  // rating_5
+  const current = typeof value === "number" ? value : undefined;
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-sm">{field.label}</span>
+      <div className="flex gap-1">
+        {Array.from({ length: RATING_MAX - RATING_MIN + 1 }, (_, i) => RATING_MIN + i).map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => onChange(n)}
+            className={`h-9 w-9 rounded-md border text-sm font-medium transition-colors ${
+              current === n ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground"
+            }`}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Comma/Enter-to-add chips, each removable. Caps at TAGS_MAX. */
+function TagsInput({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [draft, setDraft] = useState("");
+
+  const add = (raw: string) => {
+    const tag = raw.trim();
+    if (tag && !value.includes(tag) && value.length < TAGS_MAX) onChange([...value, tag]);
+    setDraft("");
+  };
+
+  return (
+    <div className="space-y-2">
+      {value.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {value.map((tag) => (
+            <span key={tag} className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-sm">
+              {tag}
+              <button
+                type="button"
+                onClick={() => onChange(value.filter((t) => t !== tag))}
+                aria-label={en.reportTemplate.remove}
+                className="text-muted-foreground hover:text-destructive"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <Input
+        value={draft}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v.endsWith(",")) add(v.slice(0, -1));
+          else setDraft(v);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { e.preventDefault(); add(draft); }
+        }}
+        placeholder={en.reports.tagsPlaceholder}
+        disabled={value.length >= TAGS_MAX}
+      />
     </div>
   );
 }

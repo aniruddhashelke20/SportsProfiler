@@ -154,15 +154,16 @@ Reports (parent)
       month, the per-skill bars appear on the parent's report.
 - [ ] Parent → Home → each child card shows their awarded achievements.
 
-Report templates (owner) — customize the rating fields
-- [ ] Owner → More → **Report skills template** → edit the field labels / add
-      or remove a skill → **Save** → "Saved".
-- [ ] Coach → Reports → **Log a session report**: the rating rows now match the
-      academy's custom fields (not the default five).
-- [ ] Recompile + publish the month → the parent's per-skill bars reflect the
-      custom skills.
+Report templates (owner) — customize the report fields
+- [ ] Owner → More → **Report template** → edit the field labels / add or remove
+      a field, and set each field's **type** (Rating 1–5 · Text · Tags) → **Save**
+      → "Saved".
+- [ ] Coach → Reports → **Log a session report**: rating fields show 1–5 buttons,
+      text fields a box, tag fields a chip input (type + Enter to add).
+- [ ] Recompile + publish the month → the parent's per-skill bars reflect only
+      the **rating** fields; text/tags are per-session detail (not aggregated).
 - [ ] **Reset to default** on the template screen → the logger reverts to the
-      five built-in skills.
+      five built-in rating skills.
 
 Automated: `pnpm test` → **65 passing** (adds `generate_monthly_reports`
 idempotency + owner scope, compiled attendance stats + delta, the parent

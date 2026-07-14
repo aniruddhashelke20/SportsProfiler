@@ -3,7 +3,7 @@ import { getUserContext } from "@/lib/auth/context";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ReportTemplateForm } from "@/components/forms/report-template-form";
-import { DEFAULT_FIELDS, resolveRatingFields } from "@/lib/reports/templates";
+import { DEFAULT_FIELDS, resolveFields } from "@/lib/reports/templates";
 import { en } from "@/lib/i18n/en";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export default async function ReportTemplatePage() {
     .maybeSingle<{ name: string; fields: unknown }>();
 
   const hasCustom = !!tpl;
-  const initialFields = tpl ? resolveRatingFields(tpl.fields) : DEFAULT_FIELDS;
+  const initialFields = tpl ? resolveFields(tpl.fields) : DEFAULT_FIELDS;
   const initialName = tpl?.name ?? en.reportTemplate.defaultName;
 
   return (

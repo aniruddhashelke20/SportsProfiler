@@ -10,7 +10,7 @@ import {
   type LoggerBatch,
   type ExistingReport,
 } from "@/components/reports/session-report-logger";
-import { resolveRatingFields } from "@/lib/reports/templates";
+import { resolveFields, type FieldValue } from "@/lib/reports/templates";
 import { IST, formatDateIST } from "@/lib/format";
 import { en } from "@/lib/i18n/en";
 
@@ -86,14 +86,14 @@ export default async function ReportsPage() {
   const coachLogger = ctx?.activeRole === "coach" ? await buildCoachLogger(ctx.user.id) : null;
 
   // The academy's session-report fields (its template, or the default skills).
-  let loggerSkills = resolveRatingFields(null);
+  let loggerFields = resolveFields(null);
   if (coachLogger && ctx?.activeAcademyId) {
     const { data: tpl } = await supabase
       .from("session_report_templates")
       .select("fields")
       .eq("academy_id", ctx.activeAcademyId)
       .maybeSingle<{ fields: unknown }>();
-    loggerSkills = resolveRatingFields(tpl?.fields ?? null);
+    loggerFields = resolveFields(tpl?.fields ?? null);
   }
 
   // -------- Owner: compile + edit + publish. Coach: read-only monthly list. --------
@@ -111,7 +111,7 @@ export default async function ReportsPage() {
             <SessionReportLogger
               batches={coachLogger.batches}
               today={coachLogger.today}
-              skills={loggerSkills}
+              fields={loggerFields}
               existing={coachLogger.existing}
             />
           </CardContent>
@@ -211,11 +211,11 @@ async function buildCoachLogger(coachUserId: string) {
     .select("batch_id, student_id, data, note")
     .in("batch_id", ids)
     .eq("session_date", today)
-    .returns<{ batch_id: string; student_id: string; data: Record<string, number>; note: string | null }[]>();
+    .returns<{ batch_id: string; student_id: string; data: Record<string, FieldValue>; note: string | null }[]>();
 
   const existing: Record<string, ExistingReport> = {};
   for (const r of reportRows ?? []) {
-    existing[`${r.batch_id}:${r.student_id}`] = { ratings: r.data ?? {}, note: r.note ?? "" };
+    existing[`${r.batch_id}:${r.student_id}`] = { values: r.data ?? {}, note: r.note ?? "" };
   }
 
   return { batches, today, existing };

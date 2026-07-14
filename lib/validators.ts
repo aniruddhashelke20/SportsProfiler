@@ -161,8 +161,9 @@ export const sessionReportSchema = z.object({
   batchId: z.string().uuid(),
   studentId: z.string().uuid(),
   sessionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a session date."),
-  // { skillKey: 1–5 }. Unknown keys are dropped in the action against SKILL_KEYS.
-  ratings: z.record(z.string(), z.number().int().min(1).max(5)).default({}),
+  // { fieldKey: rating | text | tags }. Unknown keys and wrong-typed/out-of-range
+  // values are dropped in the action per the template's field types (cleanFieldValue).
+  values: z.record(z.string(), z.union([z.number(), z.string(), z.array(z.string())])).default({}),
   note: z.string().trim().max(2000, "Keep the note under 2000 characters.").optional().or(z.literal("")),
 });
 export type SessionReportInput = z.infer<typeof sessionReportSchema>;
@@ -191,7 +192,8 @@ export const reportTemplateSchema = z.object({
           .trim()
           .regex(/^[a-z][a-z0-9_]*$/, "Keys are lowercase letters, digits, underscores.")
           .max(40),
-        label: z.string().trim().min(1, "Label each skill.").max(60),
+        label: z.string().trim().min(1, "Label each field.").max(60),
+        type: z.enum(["rating_5", "text", "tags"]).default("rating_5"),
       }),
     )
     .min(1, "Add at least one skill.")

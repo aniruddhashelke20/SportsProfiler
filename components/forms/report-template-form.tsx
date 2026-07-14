@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { saveReportTemplateAction, resetReportTemplateAction } from "@/app/actions/templates";
 import { reportTemplateSchema } from "@/lib/validators";
-import type { RatingField } from "@/lib/reports/templates";
+import { FIELD_TYPES, type TemplateField, type FieldType } from "@/lib/reports/templates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +18,7 @@ function slugify(label: string) {
 interface Props {
   academyId: string;
   initialName: string;
-  initialFields: RatingField[];
+  initialFields: TemplateField[];
   /** Whether a custom template already exists (enables Reset to default). */
   hasCustom: boolean;
 }
@@ -29,18 +29,18 @@ export function ReportTemplateForm({ academyId, initialName, initialFields, hasC
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [name, setName] = useState(initialName);
-  const [fields, setFields] = useState<RatingField[]>(initialFields);
+  const [fields, setFields] = useState<TemplateField[]>(initialFields);
 
-  const setField = (idx: number, patch: Partial<RatingField>) =>
+  const setField = (idx: number, patch: Partial<TemplateField>) =>
     setFields((fs) => fs.map((f, i) => (i === idx ? { ...f, ...patch } : f)));
   const removeField = (idx: number) => setFields((fs) => fs.filter((_, i) => i !== idx));
-  const addField = () => setFields((fs) => [...fs, { key: "", label: "" }]);
+  const addField = () => setFields((fs) => [...fs, { key: "", label: "", type: "rating_5" }]);
 
   function save() {
     setError(null);
     setNote(null);
     // Derive a key from the label where the owner left it blank.
-    const normalized = fields.map((f) => ({ key: f.key.trim() || slugify(f.label), label: f.label.trim() }));
+    const normalized = fields.map((f) => ({ key: f.key.trim() || slugify(f.label), label: f.label.trim(), type: f.type }));
     const parsed = reportTemplateSchema.safeParse({ academyId, name, fields: normalized });
     if (!parsed.success) return setError(parsed.error.issues[0].message);
     start(async () => {
@@ -78,6 +78,16 @@ export function ReportTemplateForm({ academyId, initialName, initialFields, hasC
               onChange={(e) => setField(idx, { label: e.target.value })}
               placeholder={en.reportTemplate.skillPlaceholder}
             />
+            <select
+              value={f.type}
+              onChange={(e) => setField(idx, { type: e.target.value as FieldType })}
+              aria-label={en.reportTemplate.typeLabel}
+              className="h-10 shrink-0 rounded-md border border-input bg-background px-2 text-sm"
+            >
+              {FIELD_TYPES.map((t) => (
+                <option key={t} value={t}>{en.reportTemplate.fieldTypes[t]}</option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={() => removeField(idx)}

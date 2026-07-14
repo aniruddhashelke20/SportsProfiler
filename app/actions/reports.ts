@@ -8,8 +8,7 @@ import {
   publishReportSchema,
   sessionReportSchema,
 } from "@/lib/validators";
-import { SKILL_KEYS } from "@/lib/reports/skills";
-import { resolveRatingFields, ratingKeysOf } from "@/lib/reports/templates";
+import { resolveFields, cleanFieldValue, type FieldValue } from "@/lib/reports/templates";
 
 export type Result = { ok: true } | { ok: false; error: string };
 
@@ -69,7 +68,7 @@ export async function saveSessionReportAction(raw: unknown): Promise<Result> {
     .eq("id", i.batchId)
     .single<{ academy_id: string }>();
 
-  let allowedKeys: string[] = SKILL_KEYS;
+  let fields = resolveFields(null); // default rating fields when no template
   let templateId: string | null = null;
   if (batch) {
     const { data: tpl } = await supabase
@@ -78,15 +77,17 @@ export async function saveSessionReportAction(raw: unknown): Promise<Result> {
       .eq("academy_id", batch.academy_id)
       .maybeSingle<{ id: string; fields: unknown }>();
     if (tpl) {
-      allowedKeys = ratingKeysOf(resolveRatingFields(tpl.fields));
+      fields = resolveFields(tpl.fields);
       templateId = tpl.id;
     }
   }
 
-  // Keep only defined keys, so arbitrary data can't be written to jsonb.
-  const data: Record<string, number> = {};
-  for (const key of allowedKeys) {
-    if (typeof i.ratings[key] === "number") data[key] = i.ratings[key];
+  // Keep only defined keys, cleaned to the field's type, so arbitrary or
+  // wrong-typed data can't be written to jsonb (DECISIONS #26/#33).
+  const data: Record<string, FieldValue> = {};
+  for (const f of fields) {
+    const cleaned = cleanFieldValue(f.type, i.values[f.key]);
+    if (cleaned !== undefined) data[f.key] = cleaned;
   }
 
   const { error } = await supabase.from("session_reports").upsert(

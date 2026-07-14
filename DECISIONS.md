@@ -240,3 +240,19 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     `stats.skills`. Template RLS was already correct (0013: staff read, owner
     write); tests cover it plus the unique constraint. Vitest gained an `@/` alias
     (mirroring tsconfig) so the pure resolver is unit-tested alongside the RLS.
+
+34. **Template fields are typed (`rating_5` / `text` / `tags`), closing the
+    "only rating_5" gap in #33.** Each field carries a `type`; the owner picks it
+    per row at `/reports/template`. `resolveFields` (renamed from
+    `resolveRatingFields`) defaults a missing/unknown type to `rating_5`, so
+    pre-field-types templates keep working untouched. The session logger renders
+    one control per type (1–5 buttons / textarea / chip input) and
+    `saveSessionReportAction` cleans each captured value with `cleanFieldValue`
+    before writing jsonb — the type-aware evolution of the #26/#33 "only defined
+    keys" safety property: out-of-range ratings, empty text, and non-string tags
+    are dropped. Crucially the monthly fold needs **no** change: it already
+    filters to numeric jsonb values (0019, `jsonb_typeof = 'number'`), so `text`
+    and `tags` are per-session detail that never enters `stats.skills` — proven by
+    a test that compiles a mixed-type report and asserts only the rating folds.
+    No migration: `session_report_templates.fields` and `session_reports.data` are
+    schema-less jsonb, and the value bounds live in `cleanFieldValue`.

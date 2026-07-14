@@ -2,28 +2,60 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "pg";
 import { startTestDb, type TestDb } from "../supabase/test/harness";
 import { makeApi, seedScenario, type Scenario } from "./helpers";
-import { DEFAULT_FIELDS, resolveRatingFields, ratingKeysOf } from "../lib/reports/templates";
+import { DEFAULT_FIELDS, resolveFields, fieldKeysOf, cleanFieldValue } from "../lib/reports/templates";
 
 // ── Pure resolver (no DB) ────────────────────────────────────────────────────
-describe("resolveRatingFields", () => {
+describe("resolveFields", () => {
   it("falls back to the default set for null / empty / malformed input", () => {
-    expect(resolveRatingFields(null)).toEqual(DEFAULT_FIELDS);
-    expect(resolveRatingFields([])).toEqual(DEFAULT_FIELDS);
-    expect(resolveRatingFields("nope")).toEqual(DEFAULT_FIELDS);
-    expect(resolveRatingFields([{ key: "" }, { label: "x" }, 3])).toEqual(DEFAULT_FIELDS);
+    expect(resolveFields(null)).toEqual(DEFAULT_FIELDS);
+    expect(resolveFields([])).toEqual(DEFAULT_FIELDS);
+    expect(resolveFields("nope")).toEqual(DEFAULT_FIELDS);
+    expect(resolveFields([{ key: "" }, { label: "x" }, 3])).toEqual(DEFAULT_FIELDS);
   });
 
-  it("keeps well-formed fields and drops malformed ones", () => {
+  it("keeps well-formed fields, defaults a missing/unknown type to rating_5, drops malformed", () => {
     const fields = [
       { key: "batting", label: "Batting", type: "rating_5" },
-      { key: "spin", label: "Spin bowling" },
+      { key: "notes", label: "Notes", type: "text" },
+      { key: "flags", label: "Flags", type: "tags" },
+      { key: "spin", label: "Spin bowling" }, // no type -> rating_5
+      { key: "weird", label: "Weird", type: "bogus" }, // unknown type -> rating_5
       { key: "  ", label: "blank key" }, // dropped
     ];
-    expect(resolveRatingFields(fields)).toEqual([
-      { key: "batting", label: "Batting" },
-      { key: "spin", label: "Spin bowling" },
+    expect(resolveFields(fields)).toEqual([
+      { key: "batting", label: "Batting", type: "rating_5" },
+      { key: "notes", label: "Notes", type: "text" },
+      { key: "flags", label: "Flags", type: "tags" },
+      { key: "spin", label: "Spin bowling", type: "rating_5" },
+      { key: "weird", label: "Weird", type: "rating_5" },
     ]);
-    expect(ratingKeysOf(resolveRatingFields(fields))).toEqual(["batting", "spin"]);
+    expect(fieldKeysOf(resolveFields(fields))).toEqual(["batting", "notes", "flags", "spin", "weird"]);
+  });
+});
+
+// ── Per-type value cleaning (the jsonb safety filter) ─────────────────────────
+describe("cleanFieldValue", () => {
+  it("keeps in-range integer ratings and rejects everything else", () => {
+    expect(cleanFieldValue("rating_5", 4)).toBe(4);
+    expect(cleanFieldValue("rating_5", 0)).toBeUndefined();
+    expect(cleanFieldValue("rating_5", 6)).toBeUndefined();
+    expect(cleanFieldValue("rating_5", 3.5)).toBeUndefined();
+    expect(cleanFieldValue("rating_5", "4")).toBeUndefined();
+    expect(cleanFieldValue("rating_5", ["4"])).toBeUndefined();
+  });
+
+  it("trims text and drops empties / non-strings", () => {
+    expect(cleanFieldValue("text", "  good effort  ")).toBe("good effort");
+    expect(cleanFieldValue("text", "   ")).toBeUndefined();
+    expect(cleanFieldValue("text", 5)).toBeUndefined();
+    expect((cleanFieldValue("text", "x".repeat(600)) as string).length).toBe(500);
+  });
+
+  it("normalizes tags: trims, dedupes, drops blanks/non-strings, caps at 10", () => {
+    expect(cleanFieldValue("tags", [" late ", "late", "", 7, "keen"])).toEqual(["late", "keen"]);
+    expect(cleanFieldValue("tags", [])).toBeUndefined();
+    expect(cleanFieldValue("tags", "late")).toBeUndefined();
+    expect(cleanFieldValue("tags", Array.from({ length: 15 }, (_, i) => `t${i}`))).toHaveLength(10);
   });
 });
 
@@ -49,6 +81,14 @@ beforeAll(async () => {
        ($1, $2, $3, '2026-07-03', '{"batting":5,"agility":3}'),
        ($1, $2, $3, '2026-07-10', '{"batting":3,"agility":1}')`,
     [s.batchA1, s.studentA1, s.coachA],
+  );
+
+  // studentA2 has a mixed-type report: a rating plus a text field and a tag list.
+  // The monthly fold must average the rating and ignore the non-numeric values.
+  await client.query(
+    `insert into session_reports (batch_id, student_id, coach_user_id, session_date, data) values
+       ($1, $2, $3, '2026-07-05', '{"batting":4,"notes":"great session","flags":["keen","late"]}')`,
+    [s.batchA2, s.studentA2, s.coachA2],
   );
 });
 
@@ -111,6 +151,21 @@ describe("custom skill keys fold into monthly reports", () => {
       expect(skills.batting).toBe(4); // (5 + 3) / 2
       expect(skills.agility).toBe(2); // (3 + 1) / 2 — a non-default key still folds
       expect(rows[0].stats.sessions_rated).toBe(2);
+    });
+  });
+
+  it("averages numeric fields but ignores text/tags values in the fold", async () => {
+    await api.asUser(s.ownerA, async () => {
+      await client.query("select public.generate_monthly_reports($1, $2)", [s.academyA, JUL]);
+      const { rows } = await client.query<{ stats: { skills?: Record<string, unknown>; sessions_rated?: number } }>(
+        "select stats from monthly_reports where student_id = $1 and month = $2",
+        [s.studentA2, JUL],
+      );
+      const skills = rows[0].stats.skills ?? {};
+      expect(skills.batting).toBe(4);
+      expect(skills.notes).toBeUndefined(); // text value never enters the average
+      expect(skills.flags).toBeUndefined(); // tags value never enters the average
+      expect(rows[0].stats.sessions_rated).toBe(1);
     });
   });
 });
