@@ -9,6 +9,7 @@ import {
   sessionReportSchema,
 } from "@/lib/validators";
 import { SKILL_KEYS } from "@/lib/reports/skills";
+import { resolveRatingFields, ratingKeysOf } from "@/lib/reports/templates";
 
 export type Result = { ok: true } | { ok: false; error: string };
 
@@ -60,9 +61,31 @@ export async function saveSessionReportAction(raw: unknown): Promise<Result> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return { ok: false, error: "Not signed in." };
 
-  // Keep only known skill keys, so arbitrary data can't be written to jsonb.
+  // Resolve the allowed rating keys from the batch's academy template (falling
+  // back to the default skill set), so only defined fields are written to jsonb.
+  const { data: batch } = await supabase
+    .from("batches")
+    .select("academy_id")
+    .eq("id", i.batchId)
+    .single<{ academy_id: string }>();
+
+  let allowedKeys: string[] = SKILL_KEYS;
+  let templateId: string | null = null;
+  if (batch) {
+    const { data: tpl } = await supabase
+      .from("session_report_templates")
+      .select("id, fields")
+      .eq("academy_id", batch.academy_id)
+      .maybeSingle<{ id: string; fields: unknown }>();
+    if (tpl) {
+      allowedKeys = ratingKeysOf(resolveRatingFields(tpl.fields));
+      templateId = tpl.id;
+    }
+  }
+
+  // Keep only defined keys, so arbitrary data can't be written to jsonb.
   const data: Record<string, number> = {};
-  for (const key of SKILL_KEYS) {
+  for (const key of allowedKeys) {
     if (typeof i.ratings[key] === "number") data[key] = i.ratings[key];
   }
 
@@ -72,6 +95,7 @@ export async function saveSessionReportAction(raw: unknown): Promise<Result> {
       student_id: i.studentId,
       session_date: i.sessionDate,
       coach_user_id: auth.user.id,
+      template_id: templateId,
       data,
       note: i.note || null,
       updated_at: new Date().toISOString(),

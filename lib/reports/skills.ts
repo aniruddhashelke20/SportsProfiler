@@ -3,8 +3,9 @@
  * 1–5. Keys are stored in `session_reports.data` (e.g. { batting: 4, ... }) and
  * averaged into `monthly_reports.stats.skills` at compile time.
  *
- * This is a fixed set for now; the `session_report_templates` table exists so a
- * later slice can let owners customise the fields per academy (see DECISIONS).
+ * This is the DEFAULT set. An academy can override it with a custom template
+ * (`session_report_templates`); the resolver in `lib/reports/templates.ts` falls
+ * back to this set when none exists. See DECISIONS #33.
  */
 export const SKILLS = [
   { key: "batting", label: "Batting" },

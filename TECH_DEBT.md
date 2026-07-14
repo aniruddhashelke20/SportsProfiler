@@ -65,11 +65,15 @@ Corners cut or deferred, with the milestone that should address them.
   the norm). Revisit if multi-coach batches become common.
 
 ## Milestone 4
-- **Skill set is hard-coded** (`lib/reports/skills.ts`), not per-academy. The
-  `session_report_templates` table + its RLS exist but there's no owner UI to
-  define custom fields, and `session_reports.template_id` is left null. Build
-  template CRUD and read the field list from the active template when academies
-  need custom skills. → M4.
+- ~~**Skill set is hard-coded** (`lib/reports/skills.ts`), not per-academy.~~ —
+  **Done (M4).** Owners define the academy's rating fields at `/reports/template`
+  (one template per academy, 0024 unique key); the session logger and capture
+  action resolve fields from it and fall back to the default skills when none
+  exists. `session_reports.template_id` is now stamped. See DECISIONS.md #33.
+  Remaining: only the `rating_5` field type is supported (the schema reserves
+  `text`/`tags`); and renaming/removing a skill doesn't rewrite historical
+  `session_reports.data` or already-compiled `monthly_reports.stats` — old keys
+  persist in past reports. Address if academies churn their fields often. → M5.
 - **Session-report capture isn't offline-tolerant.** Unlike attendance, the
   coach session-report logger writes straight through (no IndexedDB queue). Add
   it to the offline queue if coaches report rink-side without signal. → M5.

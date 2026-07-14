@@ -4,7 +4,8 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveSessionReportAction } from "@/app/actions/reports";
 import { sessionReportSchema } from "@/lib/validators";
-import { SKILLS, RATING_MIN, RATING_MAX } from "@/lib/reports/skills";
+import { RATING_MIN, RATING_MAX } from "@/lib/reports/skills";
+import type { RatingField } from "@/lib/reports/templates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,11 +25,13 @@ export interface ExistingReport {
 interface Props {
   batches: LoggerBatch[];
   today: string;
+  /** The academy's rating fields (its template, or the default set). */
+  skills: RatingField[];
   /** Existing reports for `today`, keyed `${batchId}:${studentId}`. */
   existing: Record<string, ExistingReport>;
 }
 
-export function SessionReportLogger({ batches, today, existing }: Props) {
+export function SessionReportLogger({ batches, today, skills, existing }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +136,7 @@ export function SessionReportLogger({ batches, today, existing }: Props) {
       {studentId && (
         <>
           <div className="space-y-3 rounded-md border p-3">
-            {SKILLS.map((skill) => (
+            {skills.map((skill) => (
               <div key={skill.key} className="flex items-center justify-between gap-2">
                 <span className="text-sm">{skill.label}</span>
                 <div className="flex gap-1">

@@ -10,6 +10,7 @@ import {
   type LoggerBatch,
   type ExistingReport,
 } from "@/components/reports/session-report-logger";
+import { resolveRatingFields } from "@/lib/reports/templates";
 import { IST, formatDateIST } from "@/lib/format";
 import { en } from "@/lib/i18n/en";
 
@@ -84,6 +85,17 @@ export default async function ReportsPage() {
   // -------- Coach: log session reports (their batches) --------
   const coachLogger = ctx?.activeRole === "coach" ? await buildCoachLogger(ctx.user.id) : null;
 
+  // The academy's session-report fields (its template, or the default skills).
+  let loggerSkills = resolveRatingFields(null);
+  if (coachLogger && ctx?.activeAcademyId) {
+    const { data: tpl } = await supabase
+      .from("session_report_templates")
+      .select("fields")
+      .eq("academy_id", ctx.activeAcademyId)
+      .maybeSingle<{ fields: unknown }>();
+    loggerSkills = resolveRatingFields(tpl?.fields ?? null);
+  }
+
   // -------- Owner: compile + edit + publish. Coach: read-only monthly list. --------
   return (
     <div className="space-y-4">
@@ -99,6 +111,7 @@ export default async function ReportsPage() {
             <SessionReportLogger
               batches={coachLogger.batches}
               today={coachLogger.today}
+              skills={loggerSkills}
               existing={coachLogger.existing}
             />
           </CardContent>

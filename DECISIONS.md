@@ -224,3 +224,19 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     academy's batch (the cross-tenant class the enrollment guard #16 closed).
     Verified by tests: read scoping per role/batch, staff insert, cross-tenant
     batch insert denied, owner-only delete (a coach's delete affects zero rows).
+
+33. **Per-academy report templates realise the field customization reserved in
+    #26.** One template per academy (migration 0024 adds `unique (academy_id)`,
+    so the owner save is a clean `on conflict do update` upsert). The owner edits
+    the rating fields at `/reports/template`; the session logger and
+    `saveSessionReportAction` both resolve the fields via
+    `resolveRatingFields(template.fields)`, falling back to the default `SKILLS`
+    when no template exists — so nothing breaks for academies that never touch it.
+    The action still filters written jsonb to the resolved keys (the #26 safety
+    property), now template-driven instead of hard-coded, and stamps
+    `session_reports.template_id`. The monthly fold (#27) already averaged
+    arbitrary numeric keys, so custom skills reach parents with no change there —
+    proven end-to-end by a test that folds a non-default key (`agility`) into
+    `stats.skills`. Template RLS was already correct (0013: staff read, owner
+    write); tests cover it plus the unique constraint. Vitest gained an `@/` alias
+    (mirroring tsconfig) so the pure resolver is unit-tested alongside the RLS.

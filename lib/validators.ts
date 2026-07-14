@@ -179,3 +179,26 @@ export type AnnouncementInput = z.infer<typeof announcementSchema>;
 
 export const deleteAnnouncementSchema = z.object({ announcementId: z.string().uuid() });
 
+// ── Report templates (M4) ────────────────────────────────────────────────────
+export const reportTemplateSchema = z.object({
+  academyId: z.string().uuid(),
+  name: z.string().trim().min(1, "Name the template.").max(80),
+  fields: z
+    .array(
+      z.object({
+        key: z
+          .string()
+          .trim()
+          .regex(/^[a-z][a-z0-9_]*$/, "Keys are lowercase letters, digits, underscores.")
+          .max(40),
+        label: z.string().trim().min(1, "Label each skill.").max(60),
+      }),
+    )
+    .min(1, "Add at least one skill.")
+    .max(12, "Keep it under 12 skills.")
+    .refine((f) => new Set(f.map((x) => x.key)).size === f.length, "Skill keys must be unique."),
+});
+export type ReportTemplateInput = z.infer<typeof reportTemplateSchema>;
+
+export const resetReportTemplateSchema = z.object({ academyId: z.string().uuid() });
+

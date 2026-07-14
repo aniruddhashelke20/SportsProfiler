@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Users, Megaphone, ChevronRight } from "lucide-react";
+import { Users, Megaphone, SlidersHorizontal, ChevronRight } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { en } from "@/lib/i18n/en";
 
@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 const links = [
   { href: "/announcements", label: en.nav.announcements, icon: Megaphone },
+  { href: "/reports/template", label: en.reportTemplate.title, icon: SlidersHorizontal },
   { href: "/settings/staff", label: "Staff & coaches", icon: Users },
 ];
 
