@@ -256,3 +256,22 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     a test that compiles a mixed-type report and asserts only the rating folds.
     No migration: `session_report_templates.fields` and `session_reports.data` are
     schema-less jsonb, and the value bounds live in `cleanFieldValue`.
+
+35. **Coaches author monthly reports for their own batches' students; the owner
+    stays academy-wide.** The write path was already RLS-gated but academy-wide
+    (`is_staff` = owner OR *any* coach), with the UI gating edit/publish to owners
+    only. Migration 0025 tightens `monthly_reports_write` to `is_owner(academy_id)
+    OR private.is_coach_of_student(student_id)` — a new definer helper true when
+    the caller coaches a batch the student is **actively** enrolled in (mirroring
+    the coach's session-report roster). The save/publish actions were already
+    plain RLS-gated updates keyed by report id, so **no action change** was
+    needed; `/reports` now renders the (generic) `ReportEditor` for each report a
+    coach may author (student ∈ their roster) and a read-only card for the rest —
+    the owner still edits every report. Compile stays owner-only
+    (`generate_monthly_reports`), and read scope is unchanged (all staff read the
+    academy's reports; parents read their child's published). This resolves the
+    Security-hardening item deferred since #22/#24. Verified: a coach edits +
+    publishes their student's report but writing another batch's student affects
+    **zero rows without erroring** (RLS `USING` filters it, the milestones-#28
+    pattern); the other batch's coach and the owner succeed; parent and
+    cross-academy owner are denied.

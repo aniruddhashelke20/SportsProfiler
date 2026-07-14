@@ -164,3 +164,46 @@ describe("monthly report read scope", () => {
     expect(none).toHaveLength(0);
   });
 });
+
+// 0025: a coach authors reports for THEIR batches' students only; the owner
+// authors any. studentA1 ∈ batchA1 (coachA); studentA2 ∈ batchA2 (coachA2).
+describe("monthly report write scope (coach authoring)", () => {
+  const MAY = "2026-05-01";
+  const editNote = "update monthly_reports set coach_note = 'x' where student_id = $1 and month = $2";
+  const publish =
+    "update monthly_reports set status = 'published', published_at = now() where student_id = $1 and month = $2";
+
+  beforeAll(async () => {
+    await client.query(
+      `insert into monthly_reports (academy_id, student_id, month, stats, status) values
+         ($1, $2, $3, '{}'::jsonb, 'draft'),
+         ($1, $4, $3, '{}'::jsonb, 'draft')
+       on conflict (student_id, month) do nothing`,
+      [s.academyA, s.studentA1, MAY, s.studentA2],
+    );
+  });
+
+  it("lets a coach edit and publish a report for their own batch's student", async () => {
+    expect((await api.tryWriteAs(s.coachA, editNote, [s.studentA1, MAY])).rowCount).toBe(1);
+    expect((await api.tryWriteAs(s.coachA, publish, [s.studentA1, MAY])).rowCount).toBe(1);
+  });
+
+  it("denies a coach authoring a student outside their batches (0 rows, no error)", async () => {
+    const res = await api.tryWriteAs(s.coachA, editNote, [s.studentA2, MAY]);
+    expect(res.ok).toBe(true); // RLS USING filters the row; it does not raise
+    expect(res.rowCount).toBe(0); // ...so nothing is written
+  });
+
+  it("lets the batch's own coach author that student", async () => {
+    expect((await api.tryWriteAs(s.coachA2, editNote, [s.studentA2, MAY])).rowCount).toBe(1);
+  });
+
+  it("lets the owner author any student's report", async () => {
+    expect((await api.tryWriteAs(s.ownerA, editNote, [s.studentA2, MAY])).rowCount).toBe(1);
+  });
+
+  it("denies a parent and a cross-academy owner", async () => {
+    expect((await api.tryWriteAs(s.parentA1, editNote, [s.studentA1, MAY])).rowCount).toBe(0);
+    expect((await api.tryWriteAs(s.ownerB, editNote, [s.studentA1, MAY])).rowCount).toBe(0);
+  });
+});

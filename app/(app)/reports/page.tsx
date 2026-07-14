@@ -18,6 +18,7 @@ export const dynamic = "force-dynamic";
 
 interface ReportRow {
   id: string;
+  student_id: string;
   month: string;
   status: "draft" | "published";
   coach_note: string | null;
@@ -38,7 +39,7 @@ export default async function ReportsPage() {
   // children's published reports.
   const { data } = await supabase
     .from("monthly_reports")
-    .select("id, month, status, coach_note, next_focus, stats, students(full_name)")
+    .select("id, student_id, month, status, coach_note, next_focus, stats, students(full_name)")
     .order("month", { ascending: false })
     .returns<ReportRow[]>();
   const reports = (data ?? [])
@@ -84,6 +85,13 @@ export default async function ReportsPage() {
 
   // -------- Coach: log session reports (their batches) --------
   const coachLogger = ctx?.activeRole === "coach" ? await buildCoachLogger(ctx.user.id) : null;
+
+  // A coach authors reports only for students in their own batches (matching the
+  // 0025 RLS scope); the owner authors every report. Everyone else reads.
+  const coachStudentIds = coachLogger
+    ? new Set(coachLogger.batches.flatMap((b) => b.roster.map((st) => st.id)))
+    : null;
+  const canEdit = (r: ReportRow) => isOwner || (coachStudentIds?.has(r.student_id) ?? false);
 
   // The academy's session-report fields (its template, or the default skills).
   let loggerFields = resolveFields(null);
@@ -138,38 +146,17 @@ export default async function ReportsPage() {
         </Card>
       ) : (
         <>
-          {isOwner && (
+          {reports.some(canEdit) && (
             <p className="text-xs text-muted-foreground">{en.reports.publishedHint}</p>
           )}
           <div className="space-y-3">
-            {isOwner
-              ? reports.map((r) => (
-                  <ReportEditor key={r.id} report={toEditable(r)} />
-                ))
-              : reports.map((r) => (
-                  <Card key={r.id}>
-                    <CardContent className="space-y-4 p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="font-medium">{r.students?.full_name}</p>
-                          <p className="text-xs text-muted-foreground">{monthLabel(r.month)}</p>
-                        </div>
-                        <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
-                            r.status === "published"
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "bg-muted text-muted-foreground"
-                          }`}
-                        >
-                          {r.status === "published" ? en.reports.published : en.reports.draft}
-                        </span>
-                      </div>
-                      <ReportStatsView stats={r.stats} />
-                      {r.coach_note && <Note label={en.reports.coachNote} text={r.coach_note} />}
-                      {r.next_focus && <Note label={en.reports.nextFocus} text={r.next_focus} />}
-                    </CardContent>
-                  </Card>
-                ))}
+            {reports.map((r) =>
+              canEdit(r) ? (
+                <ReportEditor key={r.id} report={toEditable(r)} />
+              ) : (
+                <ReadOnlyReportCard key={r.id} report={r} />
+              ),
+            )}
           </div>
         </>
       )}
@@ -231,6 +218,35 @@ function toEditable(r: ReportRow): EditableReport {
     nextFocus: r.next_focus ?? "",
     stats: r.stats,
   };
+}
+
+/** Staff-facing read-only report card (a coach viewing another coach's / another
+ *  batch's student), matching the editor's header + stats layout. */
+function ReadOnlyReportCard({ report: r }: { report: ReportRow }) {
+  return (
+    <Card>
+      <CardContent className="space-y-4 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="font-medium">{r.students?.full_name}</p>
+            <p className="text-xs text-muted-foreground">{monthLabel(r.month)}</p>
+          </div>
+          <span
+            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
+              r.status === "published"
+                ? "bg-emerald-100 text-emerald-700"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {r.status === "published" ? en.reports.published : en.reports.draft}
+          </span>
+        </div>
+        <ReportStatsView stats={r.stats} />
+        {r.coach_note && <Note label={en.reports.coachNote} text={r.coach_note} />}
+        {r.next_focus && <Note label={en.reports.nextFocus} text={r.next_focus} />}
+      </CardContent>
+    </Card>
+  );
 }
 
 function Note({ label, text }: { label: string; text: string }) {

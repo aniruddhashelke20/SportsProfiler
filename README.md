@@ -139,7 +139,11 @@ Session reports (coach) — the coach's core flow
 
 Reports (coach)
 - [ ] Coach → Reports → below the logger, sees the academy's compiled monthly
-      report cards read-only (no compile, no publish).
+      report cards. There's no **Compile** (owner-only).
+- [ ] For a student in the coach's **own** batch, the card is an editor: add a
+      note + next focus → **Save note**, and **Publish** / **Unpublish**.
+- [ ] For a student in another coach's batch, the card is **read-only** (no note
+      fields, no publish) — RLS denies the write even if attempted.
 
 Achievements (owner/coach)
 - [ ] Open a student → **Achievements** → tap a suggestion or type a title →

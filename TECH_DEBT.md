@@ -17,11 +17,11 @@ Corners cut or deferred, with the milestone that should address them.
   unguessable token delivered to the invitee's phone; it does not verify the
   accepting user's phone matches `invites.phone`. Bind on phone once live SMS is
   in. → M3.
-- **`monthly_reports` update policy is academy-wide staff**, not batch-scoped
-  for coaches (matrix says coaches update reports for *their* batches only). In
-  M4 slice 1 this is moot — **compile + edit + publish are owner-only** in the
-  UI (coaches get a read-only view), so no coach writes reports yet. Tighten the
-  RLS predicate to batch scope when coaches gain report-authoring. → M4.
+- ~~**`monthly_reports` update policy is academy-wide staff**, not batch-scoped
+  for coaches.~~ — **Done (M4).** Migration 0025 tightens `monthly_reports_write`
+  to `is_owner(academy_id) OR private.is_coach_of_student(student_id)`, and the
+  `/reports` UI now surfaces the editor to coaches for their own batches' students
+  (read-only for the rest). Compile stays owner-only. See DECISIONS.md #35.
 
 ## Data model gaps
 - ~~**`notification_log` has no `academy_id`**~~ — **Done (M4).** Migration 0022
@@ -79,10 +79,12 @@ Corners cut or deferred, with the milestone that should address them.
 - **Session-report capture isn't offline-tolerant.** Unlike attendance, the
   coach session-report logger writes straight through (no IndexedDB queue). Add
   it to the offline queue if coaches report rink-side without signal. → M5.
-- **`monthly_reports` compile/edit/publish is owner-only.** Coaches log *session*
-  reports and see monthly reports read-only, but can't edit/publish the monthly
-  compilation. If coaches gain monthly-report authoring, batch-scope the
-  `monthly_reports` write policy (see Security hardening above). → M4.
+- ~~**`monthly_reports` compile/edit/publish is owner-only.**~~ — **Edit/publish
+  done (M4).** Coaches now edit + publish monthly reports for their own batches'
+  students (0025 batch-scopes the write policy); the `/reports` UI shows them an
+  editor for those and a read-only card for the rest. **Compile stays owner-only**
+  — `generate_monthly_reports` bulk-files the whole active roster, an academy-wide
+  action. See DECISIONS.md #35.
 - **No month navigation on the reports list.** The page shows every compiled
   month newest-first; there's no per-month filter or pagination. Fine at MVP
   volume; add a month filter when volume grows. → M4.
