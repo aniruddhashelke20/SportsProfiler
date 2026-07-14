@@ -85,9 +85,11 @@ Corners cut or deferred, with the milestone that should address them.
   editor for those and a read-only card for the rest. **Compile stays owner-only**
   — `generate_monthly_reports` bulk-files the whole active roster, an academy-wide
   action. See DECISIONS.md #35.
-- **No month navigation on the reports list.** The page shows every compiled
-  month newest-first; there's no per-month filter or pagination. Fine at MVP
-  volume; add a month filter when volume grows. → M4.
+- ~~**No month navigation on the reports list.**~~ — **Done (M4).** The page
+  renders a `?month=` chip nav (`lib/reports/month-nav.ts`, unit-tested) and shows
+  one month at a time, newest by default, for owner / coach / parent. See
+  DECISIONS.md #36. Still deferred: pruning the *underlying query* (per-batch or
+  older-than-N) — this is a display filter, fine at MVP volume.
 - **Session-report prefill is same-day only.** The logger prefills an existing
   report only when the date is today (the common case); editing a past day's
   report starts blank and overwrites on save. Add an on-demand fetch when

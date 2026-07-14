@@ -11,8 +11,10 @@ import {
   type ExistingReport,
 } from "@/components/reports/session-report-logger";
 import { resolveFields, type FieldValue } from "@/lib/reports/templates";
+import { monthsOf, resolveMonth } from "@/lib/reports/month-nav";
 import { IST, formatDateIST } from "@/lib/format";
 import { en } from "@/lib/i18n/en";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +31,11 @@ interface ReportRow {
 
 const monthLabel = (month: string) => formatDateIST(month, "MMMM yyyy");
 
-export default async function ReportsPage() {
+export default async function ReportsPage({
+  searchParams,
+}: {
+  searchParams: { month?: string };
+}) {
   const ctx = await getUserContext();
   const supabase = createClient();
   const isParent = ctx?.activeRole === "parent";
@@ -49,6 +55,11 @@ export default async function ReportsPage() {
       (a.students?.full_name ?? "").localeCompare(b.students?.full_name ?? ""),
     );
 
+  // Month navigation: chips per compiled month, filtering to one at a time.
+  const months = monthsOf(reports);
+  const selectedMonth = resolveMonth(months, searchParams.month);
+  const visible = reports.filter((r) => r.month === selectedMonth);
+
   // -------- Parent: read-only published reports --------
   if (isParent) {
     return (
@@ -61,23 +72,26 @@ export default async function ReportsPage() {
             </CardContent>
           </Card>
         ) : (
-          reports.map((r) => (
-            <Card key={r.id}>
-              <CardContent className="space-y-4 p-4">
-                <div>
-                  <p className="font-medium">{r.students?.full_name}</p>
-                  <p className="text-xs text-muted-foreground">{monthLabel(r.month)}</p>
-                </div>
-                <ReportStatsView stats={r.stats} />
-                {r.coach_note && (
-                  <Note label={en.reports.coachNote} text={r.coach_note} />
-                )}
-                {r.next_focus && (
-                  <Note label={en.reports.nextFocus} text={r.next_focus} />
-                )}
-              </CardContent>
-            </Card>
-          ))
+          <>
+            <MonthNav months={months} selected={selectedMonth} />
+            {visible.map((r) => (
+              <Card key={r.id}>
+                <CardContent className="space-y-4 p-4">
+                  <div>
+                    <p className="font-medium">{r.students?.full_name}</p>
+                    <p className="text-xs text-muted-foreground">{monthLabel(r.month)}</p>
+                  </div>
+                  <ReportStatsView stats={r.stats} />
+                  {r.coach_note && (
+                    <Note label={en.reports.coachNote} text={r.coach_note} />
+                  )}
+                  {r.next_focus && (
+                    <Note label={en.reports.nextFocus} text={r.next_focus} />
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </>
         )}
       </div>
     );
@@ -146,11 +160,12 @@ export default async function ReportsPage() {
         </Card>
       ) : (
         <>
-          {reports.some(canEdit) && (
+          {visible.some(canEdit) && (
             <p className="text-xs text-muted-foreground">{en.reports.publishedHint}</p>
           )}
+          <MonthNav months={months} selected={selectedMonth} />
           <div className="space-y-3">
-            {reports.map((r) =>
+            {visible.map((r) =>
               canEdit(r) ? (
                 <ReportEditor key={r.id} report={toEditable(r)} />
               ) : (
@@ -218,6 +233,31 @@ function toEditable(r: ReportRow): EditableReport {
     nextFocus: r.next_focus ?? "",
     stats: r.stats,
   };
+}
+
+/** Month chips: one per compiled month, linking to `?month=…` to filter the
+ *  list. Hidden when there's nothing to navigate (0–1 months). */
+function MonthNav({ months, selected }: { months: string[]; selected: string | null }) {
+  if (months.length <= 1) return null;
+  return (
+    <div className="flex gap-2 overflow-x-auto pb-1">
+      {months.map((m) => {
+        const active = m === selected;
+        return (
+          <Link
+            key={m}
+            href={`/reports?month=${m}`}
+            scroll={false}
+            className={`shrink-0 rounded-full px-3 py-1 text-sm font-medium transition-colors ${
+              active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {monthLabel(m)}
+          </Link>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Staff-facing read-only report card (a coach viewing another coach's / another

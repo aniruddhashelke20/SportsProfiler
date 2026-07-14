@@ -275,3 +275,16 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     **zero rows without erroring** (RLS `USING` filters it, the milestones-#28
     pattern); the other batch's coach and the owner succeed; parent and
     cross-academy owner are denied.
+
+36. **The reports list is filtered to one month via a `?month=` chip nav, not
+    paginated.** As compiled months accumulate the flat newest-first list grew
+    unwieldy. The page now renders a chip per compiled month (a `Link` to
+    `/reports?month=YYYY-MM-01`) and shows only the selected month, defaulting to
+    the most recent. It stays a **server component** — selection is a URL param,
+    not client state — so it needs no `"use client"` and works for owner, coach
+    (with the #35 per-report editor/read-only split preserved) and parent alike.
+    The selection rules live in a pure `lib/reports/month-nav.ts` (`monthsOf`,
+    `resolveMonth`), unit-tested without the DB harness; the nav hides itself when
+    there's 0–1 month. Full-month ISO strings (`2026-07-01`) are the chip value
+    and the filter key, so no format juggling. Per-batch/older-than-N pruning of
+    the underlying query stays deferred (TECH_DEBT) — this is a display filter.

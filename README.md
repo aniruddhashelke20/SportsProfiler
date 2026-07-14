@@ -128,6 +128,9 @@ Monthly reports (owner)
 - [ ] Add a coach's note + next focus → **Save note** → "Saved".
 - [ ] **Publish** a report → badge flips to Published; **Unpublish** returns it
       to Draft.
+- [ ] With more than one compiled month, a row of **month chips** appears; the
+      list shows one month at a time (newest by default) and tapping a chip
+      switches months (URL gains `?month=…`). Coaches and parents see it too.
 
 Session reports (coach) — the coach's core flow
 - [ ] Coach → Reports → **Log a session report**: pick batch + date + student →
