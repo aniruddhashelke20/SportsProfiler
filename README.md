@@ -91,6 +91,9 @@ Attendance (coach) — the key flow
 Attendance (parent)
 - [ ] Parent → Attendance → sees their child's month calendar with colored day dots + attendance %.
 - [ ] Multiple children → chips switch between them.
+- [ ] With sessions across more than one month, **month chips** appear; tapping
+      one filters the calendar (URL gains `?month=YYYY-MM`) and the % + "N of M
+      sessions attended this month" line rescope to that month.
 
 Automated: `pnpm test` → passing (adds `upsert_attendance` idempotency +
 scope, and the enrollment cross-tenant guard).

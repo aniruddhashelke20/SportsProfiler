@@ -288,3 +288,17 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     there's 0–1 month. Full-month ISO strings (`2026-07-01`) are the chip value
     and the filter key, so no format juggling. Per-batch/older-than-N pruning of
     the underlying query stays deferred (TECH_DEBT) — this is a display filter.
+
+37. **The parent attendance calendar gains month navigation and a month-scoped
+    %.** It previously rendered the current month only and computed the % over
+    *all-time* marked sessions — misleading as history accumulates. Now a chip nav
+    (months with data plus the current month, newest first) filters the calendar,
+    and the headline % is scoped to the selected month ("N of M sessions attended
+    this month"). "Attended" stays present-or-late, matching the monthly report
+    (#23) and the calendar dots. Like the reports nav (#36) it's a URL param
+    (`?student=…&month=YYYY-MM`) on a server component — the month chips carry the
+    active student so switching months keeps the child. The month-scoping rules
+    live in a pure `lib/attendance/summary.ts` (`attendanceMonths`,
+    `monthSummary`), unit-tested without the DB. The still-all-time query (a
+    parent's child has little history) is fine at MVP volume; a date-range fetch
+    is deferred.

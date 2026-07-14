@@ -54,9 +54,12 @@ Corners cut or deferred, with the milestone that should address them.
   (offline → mark → online → assert synced). → M5.
 - **Storage RLS + photo upload unverified end-to-end** here (no Supabase stack).
   Policies are written and guarded; exercise once the stack is up.
-- **Parent attendance calendar shows the current month only** (no month
-  navigation) and computes % over all marked sessions, not a date range. Add
-  month paging + range filter when the reporting engine lands. → M4.
+- ~~**Parent attendance calendar shows the current month only** and computes %
+  over all marked sessions.~~ — **Done (M4).** A `?month=` chip nav (months with
+  data + current, newest first) filters the calendar, and the % is scoped to the
+  selected month. Pure `lib/attendance/summary.ts` is unit-tested. See
+  DECISIONS.md #37. Still deferred: the query fetches all-time records and scopes
+  in JS (fine at MVP volume); switch to a date-range fetch if history grows large.
 - **PWA install/manifest + service worker** still not added (needed for true
   installable offline). The attendance queue works in a normal tab; a service
   worker would let it survive full app close. → M5.

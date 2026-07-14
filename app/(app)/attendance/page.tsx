@@ -1,9 +1,10 @@
 import { getUserContext } from "@/lib/auth/context";
 import { createClient } from "@/lib/supabase/server";
 import { formatInTimeZone } from "date-fns-tz";
-import { IST } from "@/lib/format";
+import { IST, formatDateIST } from "@/lib/format";
 import { AttendanceMarker, type Batch } from "@/components/attendance/attendance-marker";
 import { AttendanceCalendar } from "@/components/attendance/attendance-calendar";
+import { attendanceMonths, monthSummary, type DatedStatus } from "@/lib/attendance/summary";
 import { Card, CardContent } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ type Status = "present" | "absent" | "late" | "excused";
 export default async function AttendancePage({
   searchParams,
 }: {
-  searchParams: { student?: string };
+  searchParams: { student?: string; month?: string };
 }) {
   const ctx = await getUserContext();
   const supabase = createClient();
@@ -33,16 +34,18 @@ export default async function AttendancePage({
       .eq("student_id", childId ?? "")
       .returns<{ status: Status; attendance_sessions: { session_date: string } | null }[]>();
 
-    const marks: Record<string, Status> = {};
-    let present = 0;
-    for (const r of records ?? []) {
-      const d = r.attendance_sessions?.session_date;
-      if (d) marks[d] = r.status;
-      if (r.status === "present" || r.status === "late") present++;
-    }
-    const total = records?.length ?? 0;
-    const pct = total ? Math.round((present / total) * 100) : 0;
-    const [y, m] = today.split("-").map(Number);
+    const dated: DatedStatus[] = (records ?? []).map((r) => ({
+      date: r.attendance_sessions?.session_date ?? null,
+      status: r.status,
+    }));
+
+    // Month navigation: chips per month with data (plus the current month),
+    // newest-first; the % is scoped to the selected month, not all-time.
+    const currentMonth = today.slice(0, 7);
+    const months = attendanceMonths(dated, currentMonth);
+    const selectedMonth = months.includes(searchParams.month ?? "") ? searchParams.month! : months[0];
+    const { marks, present, total, pct } = monthSummary(dated, selectedMonth);
+    const [y, m] = selectedMonth.split("-").map(Number);
 
     return (
       <div className="space-y-4">
@@ -66,9 +69,22 @@ export default async function AttendancePage({
               <span className="text-sm text-muted-foreground">{child?.full_name}</span>
               <span className="text-2xl font-bold text-primary">{pct}%</span>
             </div>
+            {months.length > 1 && (
+              <div className="mb-4 flex gap-2 overflow-x-auto">
+                {months.map((mo) => (
+                  <a
+                    key={mo}
+                    href={`/attendance?student=${childId}&month=${mo}`}
+                    className={`whitespace-nowrap rounded-full border px-3 py-1 text-sm ${mo === selectedMonth ? "bg-primary text-primary-foreground" : ""}`}
+                  >
+                    {formatDateIST(`${mo}-01`, "MMM yyyy")}
+                  </a>
+                ))}
+              </div>
+            )}
             <AttendanceCalendar marks={marks} month={{ year: y, month0: m - 1 }} />
             <p className="mt-3 text-xs text-muted-foreground">
-              {present} of {total} sessions attended.
+              {present} of {total} sessions attended this month.
             </p>
           </CardContent>
         </Card>
