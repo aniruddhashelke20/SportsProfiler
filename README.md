@@ -155,6 +155,10 @@ Achievements (owner/coach)
 - [ ] Open a student → **Achievements** → tap a suggestion or type a title →
       **Award** → the badge appears in the list.
 - [ ] Owner sees a remove (✕) on each badge; a coach does not.
+- [ ] Award a badge to a student, then **Compile** that badge's month → the
+      report card (owner/coach editor, and the parent's once published) shows the
+      badge as an amber **Achievements** chip. Badges from other months don't
+      appear on it; removing the badge drops it from the card.
 
 Reports (parent)
 - [ ] Parent → Reports → sees only their child's **published** reports (drafts
@@ -175,7 +179,8 @@ Report templates (owner) — customize the report fields
 - [ ] **Reset to default** on the template screen → the logger reverts to the
       five built-in rating skills.
 
-Automated: `pnpm test` → **65 passing** (adds `generate_monthly_reports`
+Automated: `pnpm test` → **118 passing** (adds `generate_monthly_reports`
 idempotency + owner scope, compiled attendance stats + delta, the parent
 "published only" read scope, session-report write/read RLS + upsert idempotency,
-the skill-average fold, and milestone award/read/delete scope).
+the skill-average fold, milestone award/read/delete scope, and the compile-time
+fold of the month's badges into `monthly_reports.milestone_ids`).

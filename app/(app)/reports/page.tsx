@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { GenerateReportsForm } from "@/components/forms/generate-reports-form";
 import { ReportEditor, type EditableReport } from "@/components/reports/report-editor";
 import { ReportStatsView, type ReportStats } from "@/components/reports/report-stats";
+import { ReportBadges } from "@/components/reports/report-badges";
 import {
   SessionReportLogger,
   type LoggerBatch,
@@ -26,6 +27,7 @@ interface ReportRow {
   coach_note: string | null;
   next_focus: string | null;
   stats: ReportStats;
+  milestone_ids: string[];
   students: { full_name: string } | null;
 }
 
@@ -45,7 +47,7 @@ export default async function ReportsPage({
   // children's published reports.
   const { data } = await supabase
     .from("monthly_reports")
-    .select("id, student_id, month, status, coach_note, next_focus, stats, students(full_name)")
+    .select("id, student_id, month, status, coach_note, next_focus, stats, milestone_ids, students(full_name)")
     .order("month", { ascending: false })
     .returns<ReportRow[]>();
   const reports = (data ?? [])
@@ -59,6 +61,12 @@ export default async function ReportsPage({
   const months = monthsOf(reports);
   const selectedMonth = resolveMonth(months, searchParams.month);
   const visible = reports.filter((r) => r.month === selectedMonth);
+
+  // Resolve the badge titles folded into the visible reports at compile time
+  // (monthly_reports.milestone_ids). RLS scopes milestones_log the same way as
+  // the reports themselves (staff → academy; parent → own child), so one lookup
+  // serves every card. A badge the owner later removed simply drops out.
+  const badgeTitles = await resolveBadgeTitles(visible);
 
   // -------- Parent: read-only published reports --------
   if (isParent) {
@@ -82,6 +90,7 @@ export default async function ReportsPage({
                     <p className="text-xs text-muted-foreground">{monthLabel(r.month)}</p>
                   </div>
                   <ReportStatsView stats={r.stats} />
+                  <ReportBadges titles={badgeTitles(r)} />
                   {r.coach_note && (
                     <Note label={en.reports.coachNote} text={r.coach_note} />
                   )}
@@ -167,9 +176,9 @@ export default async function ReportsPage({
           <div className="space-y-3">
             {visible.map((r) =>
               canEdit(r) ? (
-                <ReportEditor key={r.id} report={toEditable(r)} />
+                <ReportEditor key={r.id} report={toEditable(r, badgeTitles(r))} />
               ) : (
-                <ReadOnlyReportCard key={r.id} report={r} />
+                <ReadOnlyReportCard key={r.id} report={r} badges={badgeTitles(r)} />
               ),
             )}
           </div>
@@ -223,7 +232,7 @@ async function buildCoachLogger(coachUserId: string) {
   return { batches, today, existing };
 }
 
-function toEditable(r: ReportRow): EditableReport {
+function toEditable(r: ReportRow, badges: string[]): EditableReport {
   return {
     id: r.id,
     studentName: r.students?.full_name ?? "Student",
@@ -232,7 +241,30 @@ function toEditable(r: ReportRow): EditableReport {
     coachNote: r.coach_note ?? "",
     nextFocus: r.next_focus ?? "",
     stats: r.stats,
+    badges,
   };
+}
+
+/** Fetch the titles for every badge id folded into the visible reports, and
+ *  return a lookup that maps a report to its badge titles (compile order). */
+async function resolveBadgeTitles(
+  reports: ReportRow[],
+): Promise<(r: ReportRow) => string[]> {
+  const ids = [...new Set(reports.flatMap((r) => r.milestone_ids ?? []))];
+  if (!ids.length) return () => [];
+
+  const supabase = createClient();
+  const { data } = await supabase
+    .from("milestones_log")
+    .select("id, title")
+    .in("id", ids)
+    .returns<{ id: string; title: string }[]>();
+  const titleById = new Map((data ?? []).map((m) => [m.id, m.title]));
+
+  return (r: ReportRow) =>
+    (r.milestone_ids ?? [])
+      .map((id) => titleById.get(id))
+      .filter((t): t is string => Boolean(t));
 }
 
 /** Month chips: one per compiled month, linking to `?month=…` to filter the
@@ -262,7 +294,7 @@ function MonthNav({ months, selected }: { months: string[]; selected: string | n
 
 /** Staff-facing read-only report card (a coach viewing another coach's / another
  *  batch's student), matching the editor's header + stats layout. */
-function ReadOnlyReportCard({ report: r }: { report: ReportRow }) {
+function ReadOnlyReportCard({ report: r, badges }: { report: ReportRow; badges: string[] }) {
   return (
     <Card>
       <CardContent className="space-y-4 p-4">
@@ -282,6 +314,7 @@ function ReadOnlyReportCard({ report: r }: { report: ReportRow }) {
           </span>
         </div>
         <ReportStatsView stats={r.stats} />
+        <ReportBadges titles={badges} />
         {r.coach_note && <Note label={en.reports.coachNote} text={r.coach_note} />}
         {r.next_focus && <Note label={en.reports.nextFocus} text={r.next_focus} />}
       </CardContent>

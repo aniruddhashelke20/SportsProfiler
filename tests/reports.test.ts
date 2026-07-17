@@ -91,6 +91,38 @@ describe("generate_monthly_reports RPC", () => {
     });
   });
 
+  it("folds the month's badges into milestone_ids and excludes other months", async () => {
+    // Two July badges for studentA1 and one June badge (out of the July window).
+    const { rows: awarded } = await client.query<{ id: string }>(
+      `insert into milestones_log (academy_id, student_id, title, awarded_on) values
+         ($1, $2, 'First fifty',  '2026-07-05'),
+         ($1, $2, 'Best fielder', '2026-07-20'),
+         ($1, $2, 'June award',   '2026-06-15')
+       returning id`,
+      [s.academyA, s.studentA1],
+    );
+    const julyIds = [awarded[0].id, awarded[1].id];
+
+    await api.asUser(s.ownerA, async () => {
+      // Recompile July for a fresh student (studentA2 has no report yet here is
+      // already compiled above; use a not-yet-compiled month for studentA1 by
+      // clearing then recompiling would break other tests, so assert on a fresh
+      // compile via a superuser-truncated copy month).
+      await client.query("delete from monthly_reports where student_id = $1 and month = $2", [
+        s.studentA1,
+        JUL,
+      ]);
+      await client.query("select public.generate_monthly_reports($1, $2)", [s.academyA, JUL]);
+
+      const { rows } = await client.query<{ milestone_ids: string[] }>(
+        "select milestone_ids from monthly_reports where student_id = $1 and month = $2",
+        [s.studentA1, JUL],
+      );
+      // Only the two July badges, in award order; the June badge is excluded.
+      expect(rows[0].milestone_ids).toEqual(julyIds);
+    });
+  });
+
   it("has a null delta for a student with no prior month", async () => {
     await api.asUser(s.ownerA, async () => {
       await client.query("select public.generate_monthly_reports($1, $2)", [s.academyA, JUL]);

@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { ReportStatsView, type ReportStats } from "@/components/reports/report-stats";
+import { ReportBadges } from "@/components/reports/report-badges";
 import { en } from "@/lib/i18n/en";
 
 export interface EditableReport {
@@ -18,6 +19,7 @@ export interface EditableReport {
   coachNote: string;
   nextFocus: string;
   stats: ReportStats;
+  badges: string[];
 }
 
 /** Owner-facing report: stats + editable note/next-focus + publish toggle. */
@@ -72,6 +74,7 @@ export function ReportEditor({ report }: { report: EditableReport }) {
         </div>
 
         <ReportStatsView stats={report.stats} />
+        <ReportBadges titles={report.badges} />
 
         <div className="space-y-1.5">
           <Label>{en.reports.coachNote}</Label>

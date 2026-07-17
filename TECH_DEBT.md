@@ -100,8 +100,14 @@ Corners cut or deferred, with the milestone that should address them.
 - ~~**Milestones log (`milestones_log`) has no UI.**~~ — **Done.** Staff award
   badges on the student profile; parents see them on `/home`; owner can remove.
   Verified by `tests/milestones.test.ts` (staff insert, parent read own child,
-  owner-only delete). `monthly_reports.milestone_ids` is still unused — a later
-  slice can attach the month's badges to the compiled report. → M4.
+  owner-only delete). ~~`monthly_reports.milestone_ids` is still unused — a later
+  slice can attach the month's badges to the compiled report.~~ — **Done (M4).**
+  Migration 0026 folds the month's badge ids into `milestone_ids` during
+  compile; `/reports` resolves them to titles (RLS-scoped) and renders amber
+  chips on the parent/staff/editor cards. See DECISIONS.md #38. Remaining: the
+  fold is idempotent like the rest of compile, so a badge awarded *after* a
+  month is first compiled won't appear retroactively (recompile is a no-op by
+  design) — fine while compile runs after month-end.
 
 ## Milestone 3
 - **Razorpay online payments not built.** Payment-link creation + the signed

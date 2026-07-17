@@ -302,3 +302,22 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     `monthSummary`), unit-tested without the DB. The still-all-time query (a
     parent's child has little history) is fine at MVP volume; a date-range fetch
     is deferred.
+
+38. **The month's achievement badges are folded into the compiled report,
+    finally using `monthly_reports.milestone_ids` (reserved since 0007, #28).**
+    Migration 0026 extends `generate_monthly_reports` (last defined with the
+    skill fold in #27) with a `badges` CTE that aggregates, per student, the ids
+    of every `milestones_log` row awarded within the report's month
+    (`awarded_on ∈ [month, next)`), stored in `milestone_ids` in award order.
+    **Ids, not titles**, are stored: the `/reports` page resolves them to titles
+    via one RLS-scoped `milestones_log` lookup over the visible reports (staff →
+    academy, parent → own child — the same scope as the reports), so a badge the
+    owner later removes drops off the report too, and a published report surfaces
+    the month's achievements to the parent alongside the attendance/skill stats.
+    A shared presentational `ReportBadges` renders the amber chips on the parent
+    view, the staff read-only card, and the owner/coach editor. Idempotency is
+    unchanged (`on conflict do nothing`): a re-compile never rewrites an existing
+    report, so a badge awarded *after* the first compile won't appear
+    retroactively — compiling after the month ends (the default flow) captures
+    every badge. Verified: a test awards two July badges + one June badge, then
+    asserts only the July pair lands in `milestone_ids` in award order.
