@@ -208,6 +208,20 @@ export const en = {
     none: "No achievements yet.",
     remove: "Remove",
   },
+  dashboard: {
+    title: "Dashboard",
+    collected: "Collected",
+    outstanding: "Outstanding",
+    activeStudents: "Active students",
+    attendance: "Attendance",
+    overdue: "Overdue",
+    overdueInvoices: "overdue",
+    reportsPublished: "Reports published",
+    quickActions: "Quick actions",
+    addStudent: "Add a student",
+    inviteCoach: "Invite a coach",
+    noData: "—",
+  },
 } as const;
 
 export type Dictionary = typeof en;

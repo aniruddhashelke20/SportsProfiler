@@ -179,8 +179,15 @@ Report templates (owner) — customize the report fields
 - [ ] **Reset to default** on the template screen → the logger reverts to the
       five built-in rating skills.
 
-Automated: `pnpm test` → **118 passing** (adds `generate_monthly_reports`
+Dashboard (owner)
+- [ ] Dashboard → the tiles show this month's **Collected** (from payments),
+      **Outstanding** (due + overdue), **Active students**, **Attendance %**,
+      **Overdue** invoice count, and **Reports published**; the month label is
+      today's month. A month with no marked sessions shows "—" for attendance.
+
+Automated: `pnpm test` → **121 passing** (adds `generate_monthly_reports`
 idempotency + owner scope, compiled attendance stats + delta, the parent
 "published only" read scope, session-report write/read RLS + upsert idempotency,
-the skill-average fold, milestone award/read/delete scope, and the compile-time
-fold of the month's badges into `monthly_reports.milestone_ids`).
+the skill-average fold, milestone award/read/delete scope, the compile-time fold
+of the month's badges into `monthly_reports.milestone_ids`, and the owner
+`dashboard_stats` rollup + owner scope).

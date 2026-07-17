@@ -321,3 +321,21 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     retroactively — compiling after the month ends (the default flow) captures
     every badge. Verified: a test awards two July badges + one June badge, then
     asserts only the July pair lands in `milestone_ids` in award order.
+
+39. **The owner dashboard is one rollup RPC, not a stub.** The dashboard showed
+    only student/batch/coach counts. Migration 0027 adds
+    `public.dashboard_stats(_academy, _month)` — SECURITY INVOKER (the owner's
+    RLS stays in force over every table it reads) and owner-gated, the same shape
+    as `generate_invoices` (#19) / `generate_monthly_reports` (#22) — returning
+    one jsonb so the page makes a single round trip: `collected_paise` (payments
+    with `paid_at` in the IST month — a truer "this month" than the Fees tile's
+    all-time paid sum), `outstanding_paise` (full amount of `due` + `overdue`
+    invoices, matching the Fees screen and #17's partial-payment rule),
+    `overdue_count`, `active_students`, month attendance % ((present+late)/
+    sessions academy-wide, null when no sessions — "attended" per #23/#37), and
+    `reports_published` (the month's published monthly_reports). The page passes
+    the current IST month (`yyyy-MM-01`) and renders six stat tiles + the quick
+    actions. Verified: an owner reads the correct rollup (money split across
+    due/overdue/paid, 3/4 attendance = 75%, published counted but draft excluded),
+    a no-session month yields a null pct, and a coach / cross-academy owner are
+    denied.
