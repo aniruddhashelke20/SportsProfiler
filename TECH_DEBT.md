@@ -101,10 +101,11 @@ Corners cut or deferred, with the milestone that should address them.
   one month at a time, newest by default, for owner / coach / parent. See
   DECISIONS.md #36. Still deferred: pruning the *underlying query* (per-batch or
   older-than-N) — this is a display filter, fine at MVP volume.
-- **Session-report prefill is same-day only.** The logger prefills an existing
-  report only when the date is today (the common case); editing a past day's
-  report starts blank and overwrites on save. Add an on-demand fetch when
-  back-dated editing becomes common. → M4.
+- ~~**Session-report prefill is same-day only.**~~ — **Done (M5).** The logger
+  keeps the preloaded fast path for today and fetches the existing
+  `session_reports` row on demand for any back-dated day (RLS-scoped to the
+  coach's batches), with a stale-response guard and Save disabled mid-load so a
+  blank form can't overwrite a real report. See DECISIONS.md #43.
 - ~~**Milestones log (`milestones_log`) has no UI.**~~ — **Done.** Staff award
   badges on the student profile; parents see them on `/home`; owner can remove.
   Verified by `tests/milestones.test.ts` (staff insert, parent read own child,

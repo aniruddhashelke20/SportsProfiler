@@ -405,3 +405,16 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     test-mode keys and a public callback URL — un-exercisable here; the tests
     prove the wire format and the idempotent settle path. Cash/UPI (#17–18) is
     untouched.
+
+43. **Back-dated session reports prefill via an on-demand fetch.** The logger
+    previously only prefilled `today` (the reports page preloads today's rows),
+    so editing a past day started blank and *overwrote* the existing report on
+    save. `loadExisting` now keeps the preloaded fast path for today and, for any
+    other date, fetches the `session_reports` row for the (batch, student, date)
+    with the browser client — RLS scopes the read to the coach's own batches,
+    the same policy as the write. A monotonic `loadReq` ref discards a stale
+    fetch if the coach reselects mid-flight, and Save is disabled while a load is
+    in flight so a blank form can't clobber a real report before it arrives. No
+    schema/action change — the write was always an idempotent upsert on
+    `(batch_id, student_id, session_date)` (#25); this just seeds the form
+    correctly for back-dated edits.

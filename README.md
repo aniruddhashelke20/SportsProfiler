@@ -6,11 +6,13 @@ coaches log sessions, parents follow their child's progress and pay fees.
 **Stack:** Next.js 14 (App Router, TS) · Supabase (Postgres, Auth, Storage, RLS)
 · Tailwind + shadcn-style UI · Razorpay (M3) · PWA (M2/M5) · pnpm · Vitest.
 
-> Milestones 1–3 complete (Foundation · Students/batches/attendance ·
-> Fees & payments). Milestone 4 (Reporting) is underway — auto-compiled monthly
-> attendance reports ship now; coach session reports + skill stats are next.
-> Razorpay online payments remain the last M3 slice — see `DECISIONS.md`,
-> `TECH_DEBT.md`.
+> Milestones 1–4 complete (Foundation · Students/batches/attendance ·
+> Fees & payments · Reporting engine). Milestone 5 is underway — the app is now
+> an installable PWA, SMS runs through a real MSG91 adapter, Razorpay online
+> payments (payment links + signed webhook) reuse the existing money model, and
+> coaches can edit back-dated session reports. What still needs a live stack
+> (real MSG91/Razorpay keys, Playwright E2E for offline) is tracked in
+> `DECISIONS.md` and `TECH_DEBT.md`.
 
 ## Setup
 

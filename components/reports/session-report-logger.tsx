@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 import { saveSessionReportAction } from "@/app/actions/reports";
 import { sessionReportSchema } from "@/lib/validators";
 import { RATING_MIN, RATING_MAX } from "@/lib/reports/skills";
@@ -34,9 +35,13 @@ interface Props {
 
 export function SessionReportLogger({ batches, today, fields, existing }: Props) {
   const router = useRouter();
+  const supabase = useMemo(() => createClient(), []);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [loadingExisting, setLoadingExisting] = useState(false);
+  // Monotonic token so a slow back-dated fetch can't clobber a newer selection.
+  const loadReq = useRef(0);
 
   const [batchId, setBatchId] = useState(batches[0]?.id ?? "");
   const [date, setDate] = useState(today);
@@ -54,13 +59,39 @@ export function SessionReportLogger({ batches, today, fields, existing }: Props)
     setSaved(false);
   };
 
-  /** Prefill from an existing same-day report (only today's are loaded). */
+  /** Prefill an existing report. Today's are preloaded (no fetch); a back-dated
+   *  day is fetched on demand so editing a past report continues it instead of
+   *  overwriting from blank. RLS scopes the read to the coach's own batches. */
   function loadExisting(nextBatch: string, nextStudent: string, nextDate: string) {
-    const prior = nextDate === today ? existing[`${nextBatch}:${nextStudent}`] : undefined;
-    setValues(prior?.values ?? {});
-    setNote(prior?.note ?? "");
+    const req = ++loadReq.current;
     setSaved(false);
     setError(null);
+
+    if (nextDate === today) {
+      const prior = existing[`${nextBatch}:${nextStudent}`];
+      setValues(prior?.values ?? {});
+      setNote(prior?.note ?? "");
+      setLoadingExisting(false);
+      return;
+    }
+
+    // Back-dated: clear now, fetch, and apply only if still the latest request.
+    setValues({});
+    setNote("");
+    setLoadingExisting(true);
+    supabase
+      .from("session_reports")
+      .select("data, note")
+      .eq("batch_id", nextBatch)
+      .eq("student_id", nextStudent)
+      .eq("session_date", nextDate)
+      .maybeSingle<{ data: Record<string, FieldValue> | null; note: string | null }>()
+      .then(({ data }) => {
+        if (req !== loadReq.current) return; // a newer selection superseded this
+        setValues(data?.data ?? {});
+        setNote(data?.note ?? "");
+        setLoadingExisting(false);
+      });
   }
 
   function pickStudent(id: string) {
@@ -141,6 +172,11 @@ export function SessionReportLogger({ batches, today, fields, existing }: Props)
 
       {studentId && (
         <>
+          {loadingExisting && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> Loading this day&rsquo;s report…
+            </p>
+          )}
           <div className="space-y-3 rounded-md border p-3">
             {fields.map((field) => (
               <FieldRow
@@ -166,7 +202,7 @@ export function SessionReportLogger({ batches, today, fields, existing }: Props)
           {error && <p className="text-sm text-destructive">{error}</p>}
           {saved && <p className="text-sm text-muted-foreground">Saved.</p>}
 
-          <Button className="w-full" onClick={save} disabled={pending}>
+          <Button className="w-full" onClick={save} disabled={pending || loadingExisting}>
             {pending ? "Saving…" : en.reports.saveReport}
           </Button>
         </>
