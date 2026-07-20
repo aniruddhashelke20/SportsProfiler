@@ -38,7 +38,13 @@ Corners cut or deferred, with the milestone that should address them.
   **Done.** Coaches now have an Announcements nav tab (full page: post + read);
   parents see a read-only feed (latest 5) at the top of `/home`. Both are
   RLS-scoped. A parent-facing *dedicated* page is still unnecessary at MVP.
-- **PWA / offline attendance** (installable, IndexedDB queue) — not started. → M2/M5.
+- ~~**PWA / offline attendance** (installable, IndexedDB queue)~~ — **Installable
+  done (M5).** `public/manifest.webmanifest` + icons + a conservative same-origin
+  service worker (`public/sw.js`, network-first navigations → `/offline`,
+  stale-while-revalidate static, everything else passthrough) make the app
+  installable and keep the shell reachable offline so the M2 IndexedDB attendance
+  queue survives a full app close. See DECISIONS.md #40. Runtime offline behaviour
+  still needs a Playwright test (below).
 - **Student photo upload** — `student-photos` Storage bucket is declared in
   `config.toml`; upload UI + signed URLs are M2.
 - **Playwright E2E** and **auth-flow integration tests** need the Supabase stack;
@@ -60,9 +66,11 @@ Corners cut or deferred, with the milestone that should address them.
   selected month. Pure `lib/attendance/summary.ts` is unit-tested. See
   DECISIONS.md #37. Still deferred: the query fetches all-time records and scopes
   in JS (fine at MVP volume); switch to a date-range fetch if history grows large.
-- **PWA install/manifest + service worker** still not added (needed for true
-  installable offline). The attendance queue works in a normal tab; a service
-  worker would let it survive full app close. → M5.
+- ~~**PWA install/manifest + service worker** still not added~~ — **Done (M5).**
+  Manifest, icons and a same-origin service worker land the installable shell;
+  the attendance queue now survives full app close. See DECISIONS.md #40. The
+  offline *runtime* (SW cache serving `/offline`, queue replay on reconnect) is
+  still only verifiable in a browser → Playwright, below.
 - **No optimistic conflict handling** if two coaches mark the same batch/day
   offline simultaneously — last sync wins (acceptable; single-coach-per-batch is
   the norm). Revisit if multi-coach batches become common.

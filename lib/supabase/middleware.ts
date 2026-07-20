@@ -1,7 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PREFIXES = ["/login", "/invite", "/api/auth"];
+// Auth webhooks and the PWA shell (service worker + offline fallback) must be
+// reachable without a session.
+const PUBLIC_PREFIXES = ["/login", "/invite", "/api/auth", "/api/webhooks", "/offline", "/sw.js"];
 
 /** Refresh the Supabase session on every request and guard app routes.
  *  Unauthenticated users hitting a protected route are redirected to /login. */

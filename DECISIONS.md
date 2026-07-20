@@ -339,3 +339,24 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     due/overdue/paid, 3/4 attendance = 75%, published counted but draft excluded),
     a no-session month yields a null pct, and a coach / cross-academy owner are
     denied.
+
+## Milestone 5 — PWA, comms & online payments
+
+40. **The PWA ships as a hand-written manifest + a conservative service worker,
+    no `next-pwa` dependency.** `public/manifest.webmanifest` (linked via the
+    root-layout `metadata.manifest`) plus real PNG icons (192/512/maskable +
+    apple-touch, generated from a green cricket-ball mark) make CreaseOS
+    installable. `public/sw.js` is deliberately narrow: it only touches
+    **same-origin GET** requests — navigations are network-first with an
+    `/offline` fallback, `/_next/static` + icons are stale-while-revalidate, and
+    **everything else passes straight through**. That last rule is the safety
+    property: Supabase API/auth is cross-origin and every mutation is a POST, so
+    the SW never serves stale data or a stale session — it only keeps the shell
+    reachable so the existing IndexedDB attendance queue (M2) survives a full app
+    close. Registration (`components/pwa/register-sw.tsx`) runs in the browser on
+    `load`, **production only**, so dev HMR is untouched. `/offline` and `/sw.js`
+    are added to the middleware's public prefixes (auth-free, like `/login`); the
+    manifest + image assets were already excluded from the middleware matcher.
+    The runtime offline behaviour needs a browser to exercise — deferred to the
+    Playwright suite (TECH_DEBT, M5); `next build` proves the assets + `/offline`
+    route compile and prerender.
