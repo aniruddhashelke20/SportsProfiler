@@ -86,8 +86,17 @@ describe("buildPaymentLinkRequest", () => {
     expect(req.body.amount).toBe(250000);
     expect(req.body.reference_id).toBe("inv-9");
     expect(req.body.notes).toEqual({ invoice_id: "inv-9" });
+    expect(req.body.notify).toEqual({ sms: true, email: false });
     const expectedAuth = "Basic " + Buffer.from("rzp_key:rzp_secret").toString("base64");
     expect(req.headers.Authorization).toBe(expectedAuth);
+  });
+
+  it("disables SMS notification when the guardian has no phone", () => {
+    const req = buildPaymentLinkRequest(
+      { keyId: "k", keySecret: "s" },
+      { invoiceId: "inv-9", amountPaise: 1000, description: "d", customer: { name: "Aarav" } },
+    );
+    expect(req.body.notify).toEqual({ sms: false, email: false });
   });
 });
 

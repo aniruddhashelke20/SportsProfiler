@@ -104,7 +104,10 @@ export function buildPaymentLinkRequest(config: RazorpayConfig, p: CreatePayment
       reference_id: p.invoiceId,
       description: p.description,
       customer: p.customer,
-      notify: { sms: true, email: Boolean(p.customer.email) },
+      // Only ask Razorpay to notify on channels we actually have a value for —
+      // notify.sms=true with no customer.contact is a 400, which would break
+      // link creation for a student whose guardian has no phone on file.
+      notify: { sms: Boolean(p.customer.contact), email: Boolean(p.customer.email) },
       notes: { invoice_id: p.invoiceId },
       reminder_enable: true,
       ...(p.callbackUrl ? { callback_url: p.callbackUrl, callback_method: "get" } : {}),
