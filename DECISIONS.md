@@ -360,3 +360,22 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     The runtime offline behaviour needs a browser to exercise — deferred to the
     Playwright suite (TECH_DEBT, M5); `next build` proves the assets + `/offline`
     route compile and prerender.
+
+41. **MSG91 is the real SMS transport behind the `Notifier` interface; console
+    stays the default.** `resolveNotifier()` switches on `SMS_PROVIDER` — `msg91`
+    constructs `Msg91Notifier` from `MSG91_AUTH_KEY` / `MSG91_SENDER_ID` /
+    `MSG91_ROUTE` (route `4` = transactional), anything else (incl. missing keys)
+    falls back to the console adapter, so a half-configured prod degrades loudly
+    rather than crashing every send. The adapter posts MSG91's v2 `sendsms`
+    endpoint. The pure request-building (`buildMsg91Sms`) and phone
+    normalisation (`normalizeIndianMobile`: `+91 90000 00001` → `919000000001`,
+    trunk-0 strip, bare-10-digit → `91`-prefixed) live in `lib/notify/msg91.ts`
+    with **no `server-only` guard** and an **injectable `fetch`**, so they're
+    unit-tested in Node (request shape, auth header, normalisation, error
+    surfacing) without a live gateway — the server-only `notify` singleton stays
+    in `lib/notify/index.ts` (the `@/lib/notify` import path is unchanged; it now
+    resolves to the directory index). WhatsApp is a logged no-op: MSG91 WhatsApp
+    needs approved templates (not free-form) and no code path sends it yet —
+    deferred (TECH_DEBT). Real end-to-end sends need a live authkey + DLT
+    template registration, un-exercisable here; the unit tests prove the wire
+    format the gateway will receive.

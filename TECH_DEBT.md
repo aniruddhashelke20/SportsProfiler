@@ -131,11 +131,15 @@ Corners cut or deferred, with the milestone that should address them.
   due date between sweeps. See DECISIONS.md #29–30. *(The pg_cron schedule is
   guarded to no-op on the bare-Postgres test harness, so the daily job itself
   isn't exercised here — verify on real Supabase.)*
-- **Payment notifications are best-effort console SMS** via the `Notifier`
-  interface (`recordPaymentAction` → `notify.sms`). Sends are **now logged** to
-  `notification_log` (0022), but the transport is still the console adapter — the
-  real **MSG91** adapter behind the `Notifier` interface is the remaining piece.
-  → M3 comms / M4.
+- ~~**Payment notifications are best-effort console SMS**~~ — **MSG91 adapter
+  done (M5).** `SMS_PROVIDER=msg91` swaps `Msg91Notifier` in behind the `Notifier`
+  interface (console stays the default / misconfig fallback); the payment-receipt
+  path is unchanged and now logged (0022). See DECISIONS.md #41. Remaining: the
+  transport is unit-tested (wire format, phone normalisation, errors) but **live
+  sends need a real authkey + DLT-registered sender/template** — un-exercisable
+  here. **MSG91 WhatsApp** is a logged no-op (needs approved templates; no code
+  path sends it yet). Phone-OTP still relies on Supabase's own SMS hook (item
+  above), a separate config.
 - **Invoice generation bills the whole active roster for a period**; there's no
   per-batch or per-student selection, and no proration for mid-month joiners.
   Fine for the monthly-fee norm; revisit when plans get more complex.
