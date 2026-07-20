@@ -118,10 +118,15 @@ Corners cut or deferred, with the milestone that should address them.
   design) — fine while compile runs after month-end.
 
 ## Milestone 3
-- **Razorpay online payments not built.** Payment-link creation + the signed
-  webhook need live keys and a public callback URL, un-exercisable here. The
-  schema + `sync_invoice_paid` trigger are webhook-shaped; the online path is a
-  thin adapter over the same money model (DECISIONS.md #21). Cash/UPI is done.
+- ~~**Razorpay online payments not built.**~~ — **Built (M5).**
+  `createPaymentLinkAction` + the signed webhook (`app/api/webhooks/razorpay`)
+  land as a thin adapter over the same money model: the webhook's service-role
+  `payments` upsert reuses the `sync_invoice_paid` trigger, deduped on
+  `razorpay_payment_id`. Signature verify, event→payment mapping and the
+  link-request shape are unit-tested (`tests/razorpay.test.ts`). See DECISIONS.md
+  #42. Remaining: **live link creation + real webhook delivery** need test-mode
+  keys and a public callback URL — un-exercisable here; verify against a Razorpay
+  test account before go-live.
 - ~~**`overdue` is computed at render, not stored.**~~ — **Done (M4).** Added
   `mark_overdue_invoices` (owner-gated, idempotent, SECURITY INVOKER — same shape
   as `generate_invoices`) which flips past-due `due` invoices to `overdue`; the

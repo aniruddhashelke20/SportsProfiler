@@ -379,3 +379,29 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     deferred (TECH_DEBT). Real end-to-end sends need a live authkey + DLT
     template registration, un-exercisable here; the unit tests prove the wire
     format the gateway will receive.
+
+42. **Razorpay online payments are a thin adapter over the existing money
+    model, not a parallel path.** The schema was webhook-shaped since 0006
+    (`invoices.razorpay_payment_link_id`, `payments.razorpay_payment_id` unique,
+    `raw_webhook`); M5 wires it up. `createPaymentLinkAction` (owner, RLS-gated
+    invoice read/update) mints a Razorpay Payment Link for the invoice's
+    *outstanding* amount, stamps `razorpay_payment_link_id`, and returns the
+    `short_url` for the owner to share — both `reference_id` and
+    `notes.invoice_id` carry our invoice id so either webhook event maps back.
+    The webhook (`app/api/webhooks/razorpay`, Node runtime for `node:crypto`,
+    public in middleware) verifies the `X-Razorpay-Signature` HMAC over the
+    **raw** body, then does a service-role `upsert` into `payments`
+    (`onConflict: razorpay_payment_id, ignoreDuplicates`) — so the **exact same**
+    `payments_sync_invoice` trigger (#18/0017) that settles a cash payment
+    settles an online one, and Razorpay's retries are idempotent. It answers 200
+    on any well-formed event (incl. dupes/ignored) so retries stop; only a bad
+    signature/body is a 4xx, a real DB error a 500 (retry). The pure pieces —
+    `verifyWebhookSignature`, `extractPaymentFromWebhook`,
+    `buildPaymentLinkRequest` — and an injectable-`fetch` `createPaymentLink`
+    live in `lib/payments/razorpay.ts` (no `server-only`) and are unit-tested:
+    signature accept/forge/tamper, event→payment mapping for both
+    `payment_link.paid` and `payment.captured`, Basic-auth + reference_id wiring,
+    and success/error surfacing. Live link creation + real webhook delivery need
+    test-mode keys and a public callback URL — un-exercisable here; the tests
+    prove the wire format and the idempotent settle path. Cash/UPI (#17–18) is
+    untouched.

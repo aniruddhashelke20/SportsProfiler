@@ -5,6 +5,7 @@ import { getUserContext } from "@/lib/auth/context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { RecordPaymentForm } from "@/components/forms/record-payment-form";
+import { PaymentLinkButton } from "@/components/forms/payment-link-button";
 import { InvoiceStatusBadge, type InvoiceStatus } from "@/components/invoice-status-badge";
 import { formatPaise, formatDateIST, formatIST } from "@/lib/format";
 import { en } from "@/lib/i18n/en";
@@ -95,7 +96,13 @@ export default async function InvoiceDetailPage({ params }: { params: { id: stri
       {isOwner && status !== "paid" && status !== "cancelled" && (
         <Card>
           <CardHeader><CardTitle className="text-base">{en.fees.recordPayment}</CardTitle></CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
+            <PaymentLinkButton invoiceId={inv.id} />
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              or record manually
+              <span className="h-px flex-1 bg-border" />
+            </div>
             <RecordPaymentForm
               invoiceId={inv.id}
               outstandingPaise={outstanding}

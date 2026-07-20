@@ -11,7 +11,9 @@ import {
   recordPaymentSchema,
   cancelInvoiceSchema,
   markOverdueSchema,
+  createPaymentLinkSchema,
 } from "@/lib/validators";
+import { createPaymentLink } from "@/lib/payments/razorpay";
 
 export type Result = { ok: true } | { ok: false; error: string };
 
@@ -143,6 +145,80 @@ export async function cancelInvoiceAction(raw: unknown): Promise<Result> {
   revalidatePath("/fees");
   revalidatePath(`/fees/invoices/${parsed.data.invoiceId}`);
   return { ok: true };
+}
+
+/** Create a Razorpay payment link for an invoice and stamp its id on the
+ *  invoice. Owner-only in practice (the invoice read + update are RLS-gated).
+ *  Returns the short_url the owner shares with the guardian. The actual payment
+ *  lands via the webhook (app/api/webhooks/razorpay), reusing the same
+ *  payments → sync_invoice_paid path as cash. */
+export async function createPaymentLinkAction(
+  raw: unknown,
+): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const parsed = createPaymentLinkSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  if (!keyId || !keySecret) {
+    return { ok: false, error: "Online payments aren't configured. Add Razorpay keys to enable this." };
+  }
+
+  const supabase = createClient();
+  const { data: inv, error } = await supabase
+    .from("invoices")
+    .select(
+      "id, period_label, amount_paise, status, students(full_name, guardian_students(guardians(phone))), payments(amount_paise)",
+    )
+    .eq("id", parsed.data.invoiceId)
+    .single<{
+      id: string;
+      period_label: string;
+      amount_paise: number;
+      status: string;
+      students: {
+        full_name: string;
+        guardian_students: { guardians: { phone: string | null } | null }[];
+      } | null;
+      payments: { amount_paise: number }[];
+    }>();
+  if (error || !inv) return { ok: false, error: error?.message ?? "Invoice not found." };
+  if (inv.status === "paid" || inv.status === "cancelled") {
+    return { ok: false, error: "This invoice is already settled." };
+  }
+
+  const paid = inv.payments.reduce((s, p) => s + p.amount_paise, 0);
+  const outstanding = Math.max(inv.amount_paise - paid, 0);
+  if (outstanding <= 0) return { ok: false, error: "Nothing outstanding on this invoice." };
+
+  const name = inv.students?.full_name ?? "Student";
+  const phone = inv.students?.guardian_students?.[0]?.guardians?.phone ?? undefined;
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+
+  let link: { id: string; shortUrl: string };
+  try {
+    link = await createPaymentLink(
+      { keyId, keySecret },
+      {
+        invoiceId: inv.id,
+        amountPaise: outstanding,
+        description: `${name} — ${inv.period_label} fees`,
+        customer: { name, contact: phone },
+        callbackUrl: appUrl ? `${appUrl}/fees/invoices/${inv.id}` : undefined,
+      },
+    );
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not create payment link." };
+  }
+
+  const { error: updErr } = await supabase
+    .from("invoices")
+    .update({ razorpay_payment_link_id: link.id })
+    .eq("id", inv.id);
+  if (updErr) return { ok: false, error: updErr.message };
+
+  revalidatePath(`/fees/invoices/${inv.id}`);
+  return { ok: true, url: link.shortUrl };
 }
 
 /** Best-effort SMS receipt to the student's guardians, logged to
