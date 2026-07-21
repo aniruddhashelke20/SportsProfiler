@@ -418,3 +418,27 @@ Architectural decisions for CreaseOS, newest first within each milestone.
     schema/action change — the write was always an idempotent upsert on
     `(batch_id, student_id, session_date)` (#25); this just seeds the form
     correctly for back-dated edits.
+
+44. **Invoice generation gains optional per-batch scope + mid-month proration,
+    without breaking the old call.** Migration 0028 replaces the 4-arg
+    `generate_invoices` (#19/0017) with two **defaulted** params — `_batch_id`
+    (null = whole active roster, unchanged; else only students with an active
+    enrollment in that batch, validated to belong to the academy) and `_prorate`
+    (default false). Because the new params default, every existing caller and
+    the 4-arg tests keep working untouched. Proration source is
+    `enrollments.start_date`: a student whose relevant active enrollment starts
+    inside the billed month is charged `round(full × billed_days ÷
+    days_in_month)` (billed_days = month_end − start + 1), a next-month joiner is
+    **skipped** (no ₹0 invoice), and anyone who joined before the month — or has
+    no enrollment to prorate from — is billed in full. Academy-wide proration
+    uses the *earliest* active enrollment (the academy join date); batch-scoped
+    uses that batch's enrollment. `_prorate=false` is byte-for-byte the old
+    behaviour (still files ₹0 invoices for a free plan, still bills future
+    joiners). Owner gate + `on conflict (student_id, period_label) do nothing`
+    idempotency are unchanged; the SECURITY INVOKER shape keeps the owner's RLS
+    in force. The Fees form gains a batch selector (hidden when the academy has
+    no batches) and a "Prorate mid-month joiners" checkbox. Verified: per-batch
+    bills only that batch's students (full when prorate off), a cross-academy
+    batch id raises, academy-wide proration yields 16/31 for a 16th-of-July
+    joiner + full for an earlier one + skip for an August joiner, batch-scoped
+    proration matches, and prorate-off bills everyone in full (regression).

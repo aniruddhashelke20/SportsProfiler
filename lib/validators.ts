@@ -114,6 +114,9 @@ export const generateInvoicesSchema = z.object({
   academyId: z.string().uuid(),
   periodMonth: z.string().regex(/^\d{4}-\d{2}$/, "Pick a month to bill."),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a due date.").optional().or(z.literal("")),
+  // Optional: bill one batch only (empty = whole academy) and prorate joiners.
+  batchId: z.string().uuid().optional().or(z.literal("")),
+  prorate: z.boolean().optional().default(false),
 });
 export type GenerateInvoicesInput = z.infer<typeof generateInvoicesSchema>;
 

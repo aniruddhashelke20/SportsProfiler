@@ -18,13 +18,26 @@ function defaultDue(month: string) {
   return `${month}-10`;
 }
 
-export function GenerateInvoicesForm({ academyId }: { academyId: string }) {
+export interface FormBatch {
+  id: string;
+  name: string;
+}
+
+export function GenerateInvoicesForm({
+  academyId,
+  batches = [],
+}: {
+  academyId: string;
+  batches?: FormBatch[];
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [month, setMonth] = useState(currentMonth());
   const [dueDate, setDueDate] = useState(defaultDue(currentMonth()));
+  const [batchId, setBatchId] = useState("");
+  const [prorate, setProrate] = useState(false);
 
   function onMonthChange(m: string) {
     setMonth(m);
@@ -34,7 +47,13 @@ export function GenerateInvoicesForm({ academyId }: { academyId: string }) {
   function submit() {
     setError(null);
     setNote(null);
-    const parsed = generateInvoicesSchema.safeParse({ academyId, periodMonth: month, dueDate });
+    const parsed = generateInvoicesSchema.safeParse({
+      academyId,
+      periodMonth: month,
+      dueDate,
+      batchId,
+      prorate,
+    });
     if (!parsed.success) return setError(parsed.error.issues[0].message);
     start(async () => {
       const res = await generateInvoicesAction(parsed.data);
@@ -60,6 +79,33 @@ export function GenerateInvoicesForm({ academyId }: { academyId: string }) {
           <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </div>
       </div>
+      {batches.length > 0 && (
+        <div className="space-y-1.5">
+          <Label>{en.fees.batch}</Label>
+          <select
+            value={batchId}
+            onChange={(e) => setBatchId(e.target.value)}
+            className="flex h-12 w-full rounded-md border border-input bg-background px-3 text-base"
+          >
+            <option value="">{en.fees.allBatches}</option>
+            {batches.map((b) => (
+              <option key={b.id} value={b.id}>{b.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      <label className="flex items-start gap-2.5">
+        <input
+          type="checkbox"
+          checked={prorate}
+          onChange={(e) => setProrate(e.target.checked)}
+          className="mt-1 h-4 w-4"
+        />
+        <span className="text-sm">
+          {en.fees.prorate}
+          <span className="block text-xs text-muted-foreground">{en.fees.prorateDesc}</span>
+        </span>
+      </label>
       {error && <p className="text-sm text-destructive">{error}</p>}
       {note && <p className="text-sm text-muted-foreground">{note}</p>}
       <Button className="w-full" onClick={submit} disabled={pending}>

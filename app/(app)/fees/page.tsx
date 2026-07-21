@@ -50,6 +50,12 @@ export default async function FeesPage({
     .returns<InvoiceRow[]>();
   const invoices = data ?? [];
 
+  // Batches for the per-batch billing selector (owner only; RLS scopes to academy).
+  const { data: batchRows } = isOwner
+    ? await supabase.from("batches").select("id, name").order("name")
+    : { data: null };
+  const batches = (batchRows ?? []) as { id: string; name: string }[];
+
   const outstanding = invoices
     .filter((i) => i.status === "due" || i.status === "overdue")
     .reduce((sum, i) => sum + i.amount_paise, 0);
@@ -101,7 +107,7 @@ export default async function FeesPage({
               <p className="text-sm text-muted-foreground">{en.fees.generateDesc}</p>
             </CardHeader>
             <CardContent className="space-y-4">
-              <GenerateInvoicesForm academyId={ctx!.activeAcademyId!} />
+              <GenerateInvoicesForm academyId={ctx!.activeAcademyId!} batches={batches} />
               <div className="border-t pt-4">
                 <p className="mb-2 text-sm text-muted-foreground">{en.fees.markOverdueDesc}</p>
                 <MarkOverdueForm academyId={ctx!.activeAcademyId!} />

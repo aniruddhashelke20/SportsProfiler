@@ -83,6 +83,8 @@ export async function generateInvoicesAction(
     _period_label: label,
     _period_month: month,
     _due_date: dueDate,
+    _batch_id: i.batchId || null,
+    _prorate: i.prorate ?? false,
   });
   if (error) return { ok: false, error: error.message };
 

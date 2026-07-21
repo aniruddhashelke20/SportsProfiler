@@ -146,9 +146,14 @@ Corners cut or deferred, with the milestone that should address them.
   here. **MSG91 WhatsApp** is a logged no-op (needs approved templates; no code
   path sends it yet). Phone-OTP still relies on Supabase's own SMS hook (item
   above), a separate config.
-- **Invoice generation bills the whole active roster for a period**; there's no
-  per-batch or per-student selection, and no proration for mid-month joiners.
-  Fine for the monthly-fee norm; revisit when plans get more complex.
+- ~~**Invoice generation bills the whole active roster for a period**; no
+  per-batch selection, no proration.~~ — **Done (M5).** Migration 0028 adds
+  optional `_batch_id` (per-batch scope) and `_prorate` (mid-month joiners
+  charged for days remaining, from `enrollments.start_date`) as defaulted params,
+  so the old call is unchanged. Fees form exposes a batch selector + a prorate
+  checkbox. See DECISIONS.md #44. Remaining: still no *per-student* cherry-pick
+  (batch granularity is the practical unit), and proration is by calendar days,
+  not sessions attended.
 - **Server-bundle scope hoisting is disabled** (`next.config.mjs` webpack
   override) to dodge a `date-fns-tz@3` → `date-fns@3` barrel re-export bug that
   breaks `next build` ("Cannot get final name for export 'getDefaultOptions'").
